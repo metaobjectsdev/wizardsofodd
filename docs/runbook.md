@@ -31,7 +31,7 @@ that scope (such as `wrangler tail`) still needs your own login.
 Production deploys are direct from `main`. Smoke-check:
 
 ```bash
-curl -s https://wizardsofodd.com/api/health   # {"ok":true}
+curl -s https://wizardsofodd.com/api/health   # 200 {"ok":true,"checks":{...}}; 503 names the failing check
 ```
 
 ## Live council smoke test
@@ -248,20 +248,23 @@ schema production does not have yet.
    - Widget mode: **Managed** (lets CF pick invisible vs interactive per request)
    - Copy the **site key** (public) and **secret key** (private)
 
-2. **Swap the public site key in `public/index.html`:**
-   ```bash
-   sed -i 's|1x00000000000000000000AA|<your-real-sitekey>|' public/index.html
-   ```
-   The placeholder `1x00000000000000000000AA` is CF's "always passes" test
-   key — fine for dev, must be replaced for prod. Commit the change.
+2. **Commit the public site key** as `vars.TURNSTILE_SITE_KEY` in `wrangler.jsonc`.
+   It is the only source: `vite build` bakes it into the SPA bundle, and the Worker
+   reads the same var for `GET /api/health`. `vite build` (so `npm run build:web` and
+   `npm run deploy`) fails when it is missing or one of Cloudflare's test keys
+   (`1x00000000000000000000AA` and the other `1x`/`2x`/`3x000…` keys). Run
+   `npm run build:web` and commit the rebuilt `public/`; delete the old
+   `public/assets/index-*.js` first, since the build keeps the output directory.
 
-3. **Set the secret key as a Worker secret (NOT a var):**
+3. **Set the secret key as a Worker secret (NOT a var)**, through `cf-deploy.sh`:
    ```bash
-   echo -n '<your-real-secret>' | npx wrangler secret put TURNSTILE_SECRET
+   scripts/cf-deploy.sh bash -c 'wrangler secret put TURNSTILE_SECRET' < secret-file
    ```
-   This overrides the `TEST_BYPASS_TURNSTILE` value in `wrangler.jsonc`
-   for the deployed Worker. Local `wrangler dev` continues using the
-   bypass marker (no real verification calls during dev).
+   The production site key and secret are kept in Infisical, project
+   `wizardsofodd-prod`, env `prod` (`TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET`).
+   The tests use the `TEST_BYPASS_TURNSTILE` secret (`vitest.config.workers.ts`), and
+   local `wrangler dev` can use it from `.dev.vars`; `GET /api/health` reports that
+   value as not a real secret.
 
 ## Anthropic console budget cap (one-time, per API key)
 
@@ -281,26 +284,27 @@ Before every `npm run deploy`:
 # 1. Gates green (predeploy runs this again, but run it before the checks below)
 npm run check
 
-# 2. Turnstile secret is set as a SECRET (overriding the bypass var)
+# 2. Turnstile secret is set as a Worker SECRET
 npx wrangler secret list | grep -q '^TURNSTILE_SECRET' \
   || (echo 'FATAL: TURNSTILE_SECRET not set as secret'; exit 1)
 
-# 3. public/index.html has the real sitekey (not the test placeholder)
-grep -q '1x00000000000000000000AA' public/index.html \
-  && (echo 'FATAL: public/index.html still has the test Turnstile sitekey'; exit 1)
-
-# 4. Deploy (predeploy reruns the gates, then wrangler deploy)
+# 3. Deploy (predeploy reruns the gates, then builds the SPA; the build fails on a
+#    missing or test Turnstile site key)
 npm run deploy
+
+# 4. Health is 200: real site key in the Worker and in the served bundle, real
+#    secret, D1 and KV reachable
+curl -sf https://wizardsofodd.com/api/health
 ```
 
-The grep guards are intentionally hard-fail. If you see "FATAL", fix
+The guards are intentionally hard-fail. If you see "FATAL", fix
 before deploying — bypassing them ships the site open to abuse.
 
 ## Live verification after deploy
 
 ```bash
 # Healthcheck
-curl -s https://wizardsofodd.com/api/health   # {"ok":true}
+curl -s https://wizardsofodd.com/api/health   # 200 {"ok":true,"checks":{...}}; 503 names the failing check
 
 # Missing-token → 429
 curl -s -X POST https://wizardsofodd.com/api/council \

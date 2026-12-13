@@ -108,8 +108,13 @@ always present, a NULL column as `null`.
 
 ## Request flow: GET / and GET /api/health
 
-`/` serves the Vite-built SPA shell from static assets. Health endpoint is
-trivial; no state.
+`/` serves the Vite-built SPA shell from static assets. `GET /api/health` is a
+readiness probe for an external monitor (`src/handlers/health.ts`): no LLM call and
+no Turnstile call. It checks that `TURNSTILE_SITE_KEY` is set and is not a Cloudflare
+test key, that `TURNSTILE_SECRET` is set and is not the test bypass or a Cloudflare test
+secret, that the served JS bundle carries that site key and no test site key, and that
+D1 and KV answer. It returns 200 with
+`{"ok":true,"checks":{...}}`, or 503 with the failing check set to `false`.
 
 ## Frontend (src/web/)
 

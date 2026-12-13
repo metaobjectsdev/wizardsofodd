@@ -47,4 +47,24 @@ describe("useCouncilStream.start", () => {
     const [, init] = fetchSpy.mock.calls[0];
     expect(JSON.parse((init as RequestInit).body as string)).toEqual({ question: "q?", cfTurnstileToken: "tok" });
   });
+
+  it("shows the API's own refusal message for a 429, not the HTTP status", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify({ error: "The Guild requires proof you are not a ghost." }), {
+        status: 429,
+        headers: { "content-type": "application/json; charset=utf-8" },
+      }),
+    );
+    const { result } = renderHook(() => useCouncilStream());
+    await act(async () => { await result.current.start("q?", "tok"); });
+    expect(result.current.state.status).toBe("error");
+    expect(result.current.state.errorMessage).toBe("The Guild requires proof you are not a ghost.");
+  });
+
+  it("falls back to the HTTP status when the refusal carries no message", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("<html>bad gateway</html>", { status: 502 }));
+    const { result } = renderHook(() => useCouncilStream());
+    await act(async () => { await result.current.start("q?", "tok"); });
+    expect(result.current.state.errorMessage).toBe("The tower went dark: Council failed: HTTP 502");
+  });
 });
