@@ -284,7 +284,7 @@ Before every `npm run deploy`:
 # 1. Gates green (predeploy runs this again, but run it before the checks below)
 npm run check
 
-# 2. Turnstile secret is set as a SECRET (overriding the bypass var)
+# 2. Turnstile secret is set as a Worker SECRET
 npx wrangler secret list | grep -q '^TURNSTILE_SECRET' \
   || (echo 'FATAL: TURNSTILE_SECRET not set as secret'; exit 1)
 
