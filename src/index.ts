@@ -15,6 +15,7 @@ import {
   setCouncilError,
 } from "./db/queries";
 import { registerShareRoutes } from "./handlers/share";
+import { registerHealthRoutes } from "./handlers/health";
 import { COUNCIL_EVENTS, encodeCouncilFrame, type CouncilFrame } from "./web/generated/council-frames";
 import { CouncilRequestInsertSchema, type CouncilRequest } from "./db/generated/CouncilRequest";
 
@@ -37,7 +38,7 @@ export interface Env {
 
 const app = new Hono<{ Bindings: Env }>();
 
-app.get("/api/health", (c) => c.json({ ok: true }));
+registerHealthRoutes(app);
 
 // Pull the woo_vid value out of a Cookie header that may contain other cookies,
 // e.g. "a=b; woo_vid=...; c=d".

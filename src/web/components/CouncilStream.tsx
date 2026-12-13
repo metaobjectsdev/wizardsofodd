@@ -18,7 +18,7 @@ export function CouncilStream({ state }: Props) {
       {state.verdict ? <VerdictCard verdict={state.verdict} nameOf={nameOf} /> : null}
 
       {state.status === STREAM_STATUS.error ? (
-        <article className="card card-stream-error"><p>The tower went dark: {state.errorMessage}</p></article>
+        <article className="card card-stream-error"><p>{state.errorMessage}</p></article>
       ) : null}
     </section>
   );

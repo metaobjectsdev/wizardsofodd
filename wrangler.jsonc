@@ -14,12 +14,15 @@
     "GLOBAL_MAX_PER_DAY": "200",
     "IP_MAX_PER_DAY": "10",
     "KILL_SWITCH": "off",
-    "TURNSTILE_SITE_KEY": "1x00000000000000000000AA"
+    "TURNSTILE_SITE_KEY": "0x4AAAAAADbpOG9HURg2AwQ-"
   },
   // SEARCH_URL (the SearXNG endpoint for Lorekeeper's RAG) is intentionally NOT a
   // committed var — it's set as a Worker secret (`wrangler secret put SEARCH_URL`)
   // so a self-hosted endpoint isn't exposed in the repo. Unset, search degrades
-  // gracefully (no sources). TURNSTILE_SITE_KEY above is the public test key; the
+  // gracefully (no sources). TURNSTILE_SITE_KEY above is the public site key of the
+  // real wizardsofodd.com Turnstile widget (its secret is the TURNSTILE_SECRET Worker
+  // secret); `vite build` bakes it into the SPA bundle and refuses a missing key or a
+  // Cloudflare test key. A fork swaps in its own widget's key. The
   // KV/D1 resource ids below are non-secret account resources — fork it by
   // creating your own KV/D1 and swapping these ids.
   "kv_namespaces": [ { "binding": "RATE_LIMIT", "id": "7e0f5d5c9e5d4400af3b0622a14231b9" } ],

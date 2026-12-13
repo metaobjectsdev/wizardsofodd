@@ -87,6 +87,23 @@ export function reducer(state: StreamState, action: StreamAction): StreamState {
   }
 }
 
+// The API refuses a question (400 bad input, 429 Turnstile or rate limit) with
+// JSON `{ "error": "<message for the visitor>" }`; show that message as is.
+// Anything else (no body, not JSON, a 5xx page) keeps the generic HTTP status.
+export async function refusalMessage(res: Response): Promise<string> {
+  const fallback = `The tower went dark: Council failed: HTTP ${res.status}`;
+  try {
+    const body: unknown = await res.json();
+    if (typeof body === "object" && body !== null && "error" in body) {
+      const { error } = body;
+      if (typeof error === "string" && error.trim() !== "") return error;
+    }
+  } catch {
+    // not JSON
+  }
+  return fallback;
+}
+
 export function useCouncilStream() {
   const [state, dispatch] = useReducer(reducer, initialState);
 
@@ -101,7 +118,7 @@ export function useCouncilStream() {
         body: JSON.stringify(payload),
       });
       if (!res.ok || !res.body) {
-        dispatch({ type: "streamError", message: `Council failed: HTTP ${res.status}` });
+        dispatch({ type: "streamError", message: await refusalMessage(res) });
         return;
       }
       for await (const raw of parseSseStream(res.body)) {
@@ -110,7 +127,7 @@ export function useCouncilStream() {
         dispatch({ type: "frame", frame });
       }
     } catch (err) {
-      dispatch({ type: "streamError", message: (err as Error).message ?? "Stream failed" });
+      dispatch({ type: "streamError", message: `The tower went dark: ${(err as Error).message ?? "Stream failed"}` });
     }
   }, []);
 
