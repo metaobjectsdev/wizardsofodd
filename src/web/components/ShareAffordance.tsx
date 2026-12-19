@@ -15,7 +15,7 @@ export function ShareAffordance({ slug }: { slug: string }) {
   };
   return (
     <div className="share-affordance">
-      <button onClick={handle}>{copied ? "Copied!" : "Copy share link"}</button>
+      <button type="button" onClick={handle}>{copied ? "Copied!" : "Copy share link"}</button>
       <a href={url}>{url}</a>
     </div>
   );

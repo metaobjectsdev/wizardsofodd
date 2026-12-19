@@ -17,6 +17,11 @@ describe("HomePage smoke", () => {
     expect(container.querySelector(".ask-form")).not.toBeNull();
   });
 
+  it("gives the ask form an anchor the page can return to", () => {
+    const { container } = render(<HomePage turnstileSiteKey="x" />);
+    expect(container.querySelector("form.ask-form")?.id).toBe("ask");
+  });
+
   it("does not render CouncilStream when idle", () => {
     const { container } = render(<HomePage turnstileSiteKey="x" />);
     expect(container.querySelector(".council")).toBeNull();

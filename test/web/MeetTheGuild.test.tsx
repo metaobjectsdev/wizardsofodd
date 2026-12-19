@@ -27,6 +27,15 @@ describe("MeetTheGuild (interactive)", () => {
     expect(onToggle).toHaveBeenCalledWith("grumbel");
   });
 
+  it("explains the portraits, then describes the wizard last touched", () => {
+    const { container } = render(<MeetTheGuild enabledIds={allIds} onToggle={vi.fn()} />);
+    const lens = container.querySelector(".guild-lens") as HTMLElement;
+    expect(lens.textContent).toMatch(/portrait/i);
+    fireEvent.click(container.querySelector('button[aria-label*="Grumbel"]') as HTMLButtonElement);
+    expect(lens.textContent).toContain("Grumbel the Overcaffeinated");
+    expect(lens.textContent).toContain(WIZARDS[0].techniqueBlurb);
+  });
+
   it("shows the technique blurb and a live count", () => {
     const twoOn = new Set(["grumbel", "pib"]);
     const { container, getByText } = render(<MeetTheGuild enabledIds={twoOn} onToggle={vi.fn()} />);

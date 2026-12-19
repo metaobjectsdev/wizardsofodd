@@ -29,16 +29,17 @@ export function WizardCard({ turn }: Props) {
   }
   const { take } = turn;
   return (
-    <article className="card card-wizard" aria-label={turn.wizardName}>
+    <article className="card card-wizard" data-stance={take.stance} aria-label={turn.wizardName}>
       <img className="portrait" src={portrait} alt="" onError={onPortraitError} />
       <div className="body">
         <header>
           <h2>{turn.wizardName}</h2>
           <span className={`stance stance-${take.stance}`}>{take.stance}</span>
           <span className="confidence" title={`confidence ${take.confidence}`}>
-            {Math.round(take.confidence * 100)}%
+            {Math.round(take.confidence * 100)}% sure
           </span>
         </header>
+        <p className="summary">{take.oneLineSummary}</p>
         <Markdown source={take.takeMarkdown} className="take" />
         {take.keyClaims.length > 0 ? (
           <details className="key-claims">

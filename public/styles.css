@@ -1,47 +1,100 @@
+/* Typefaces. The stylesheet has always named Cinzel and Cormorant Garamond;
+   these are the files, served from /fonts so no third party is called. */
+@font-face {
+  font-family: "Cinzel"; font-style: normal; font-weight: 400 900; font-display: swap;
+  src: url("/fonts/cinzel.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Cinzel Decorative"; font-style: normal; font-weight: 700; font-display: swap;
+  src: url("/fonts/cinzel-decorative.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Cormorant Garamond"; font-style: normal; font-weight: 400 700; font-display: swap;
+  src: url("/fonts/cormorant-garamond.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Cormorant Garamond"; font-style: italic; font-weight: 400 700; font-display: swap;
+  src: url("/fonts/cormorant-garamond-italic.woff2") format("woff2");
+}
+
 :root {
   --ink: #ece7da;
+  --ink-soft: #cdc6dd;
+  --ink-dim: #b0a9c2;
   --bg: #15131f;
   --panel: #221d33;
   --accent: #c9a227;
   --accent-warm: #f7df9a;
   --accent-deep: #8c6b1f;
   --rule: #3a3252;
+  --rule-strong: #5a4e80;
   --verdict: #c9a227; /* gold authority; was green */
+  /* One colour per way of leaning, always paired with the word. */
+  --lean-for: #9ad9a8;
+  --lean-against: #f2a091;
+  --lean-tangled: #f3c56d;
+  --lean-sideways: #c9b0f7;
+  --lean-silent: #bdb7cb;
+  --display: "Cinzel", "Trajan Pro", Georgia, serif;
+  --text: "Cormorant Garamond", "Iowan Old Style", Georgia, serif;
+  /* Type scale. Cinzel (small capitals) at two sizes, Cormorant at four. */
+  --caps-s: 0.82rem;
+  --caps-m: 1rem;
+  --text-s: 1.1rem;
+  --text-m: 1.25rem;
+  --text-l: 1.35rem;
+  --text-xl: 1.6rem;
+  /* A four-point star, the mark on the Guild's seal. */
+  --star: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%);
 }
 * { box-sizing: border-box; }
 html { scroll-behavior: smooth; }
 body {
   margin: 0;
-  background:
-    linear-gradient(rgba(21, 19, 31, 0.7), rgba(21, 19, 31, 0.85)),
-    url("/background.webp") center/cover fixed no-repeat,
-    var(--bg);
+  background: var(--bg);
   color: var(--ink);
-  font-family: "Cormorant Garamond", "Iowan Old Style", Georgia, serif;
-  font-size: 1.05rem;
-  line-height: 1.55;
+  font-family: var(--text);
+  font-size: var(--text-m);
+  line-height: 1.5;
   min-height: 100vh;
 }
+/* The hall stays put behind the page as it scrolls. A fixed layer rather than
+   background-attachment: fixed, which phones ignore (they stretch the painting
+   over the whole document instead). It fades to night at the foot. */
+body::before {
+  content: ""; position: fixed; inset: 0; z-index: -1;
+  /* The second layer dims the lantern at the top centre, where the name and
+     the question sit. */
+  background:
+    linear-gradient(180deg, rgba(21, 19, 31, 0.5) 0%, rgba(21, 19, 31, 0.74) 50%, var(--bg) 100%),
+    radial-gradient(34rem 15rem at 50% 0%, rgba(21, 19, 31, 0.62), transparent 100%),
+    url("/background.webp") center top / cover no-repeat;
+}
+:focus-visible { outline: 2px solid var(--accent-warm); outline-offset: 2px; }
+a { color: var(--accent-warm); text-underline-offset: 0.16em; }
+a:hover { color: #fff3c9; }
 
 /* ───── hall + header ───── */
 .hall { max-width: 760px; margin: 0 auto; padding: 3.5rem 1.25rem 6rem; }
 .hall-header { text-align: center; margin-bottom: 2rem; }
 
-/* SPA + share-page container. The React rewrite (Phase U) renders
-   .homepage / .masthead / .council instead of the vanilla .hall, but these
-   were never styled — so the whole app rendered full viewport width with
-   sprawling, unreadable lines (the "3 columns / jammed" report). Constrain to
-   a centered reading column; cards inside .council inherit the width. */
-.homepage { max-width: 760px; margin: 0 auto; padding: 3rem 1.25rem 6rem; }
-.masthead { text-align: center; margin-bottom: 1.75rem; }
-.council { margin-top: 1.5rem; }
+/* SPA + share-page container: a centred reading column; the cards inside
+   .council inherit the width. */
+.homepage { max-width: 760px; margin: 0 auto; padding: 1.2rem 1.25rem 5rem; }
+.masthead { text-align: center; margin-bottom: 1rem; text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85); }
+/* overflow-x: the seal swings in larger than a narrow phone is wide. */
+.council { margin-top: 1.5rem; scroll-margin-top: 1rem; overflow-x: clip; }
+/* While the Guild is still talking the debate owns the screen: the section is
+   a screen tall from the first frame, so the page can scroll it to the top
+   before the takes that will fill it have arrived. */
+.council-live { min-height: calc(100vh - 1rem); min-height: calc(100svh - 1rem); }
 
 h1 {
-  font-family: "Cinzel", "Trajan Pro", Georgia, serif;
-  font-weight: 600;
-  font-size: clamp(2.4rem, 6vw, 4rem);
-  letter-spacing: 0.14em;
-  margin: 0 0 0.6rem;
+  font-family: "Cinzel Decorative", var(--display);
+  font-weight: 700;
+  font-size: clamp(2.15rem, 6.6vw, 3.5rem);
+  letter-spacing: 0.04em;
+  margin: 0 0 0.45rem;
   line-height: 1.1;
   background: linear-gradient(180deg, var(--accent-warm) 0%, var(--accent) 50%, var(--accent-deep) 100%);
   -webkit-background-clip: text;
@@ -55,10 +108,12 @@ h1 {
     0 1px 0 rgba(140, 107, 31, 0.4),
     0 0 30px rgba(247, 223, 154, 0.15);
 }
+/* The name only ever breaks between "The Wizards" and "of Odd". */
+h1 span { white-space: nowrap; }
 
 .flourish {
   display: flex; align-items: center; justify-content: center;
-  gap: .9rem; margin: 0 auto .85rem; max-width: 480px;
+  gap: .9rem; margin: 0 auto .6rem; max-width: 420px;
 }
 .flourish-line {
   flex: 1; height: 1px;
@@ -69,36 +124,69 @@ h1 {
   opacity: 0.85;
   filter: drop-shadow(0 0 8px rgba(201, 162, 39, 0.5));
 }
+.flourish-star {
+  width: 0.85rem; height: 0.85rem; flex: none;
+  background: var(--accent-warm); clip-path: var(--star);
+}
 
 .tagline {
   font-style: italic;
-  font-size: 1.15rem;
+  font-size: var(--text-l);
+  line-height: 1.3;
   color: var(--accent-warm);
-  opacity: 0.85;
-  margin: 0;
-  letter-spacing: 0.02em;
+  margin: 0 auto;
+  max-width: 33rem;
+  text-wrap: balance;
 }
 
+/* Small gold headings with a rule either side: "Meet the Guild", "The question". */
+.guild h2, .question-block h2 {
+  display: flex; align-items: center; gap: 0.9rem;
+  font-family: var(--display); font-weight: 600; font-size: var(--caps-m);
+  letter-spacing: 0.2em; color: var(--accent); margin: 0; text-align: center;
+}
+.guild h2::before, .guild h2::after,
+.question-block h2::before, .question-block h2::after {
+  content: ""; flex: 1; height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(201, 162, 39, 0.55));
+}
+.guild h2::after, .question-block h2::after { transform: scaleX(-1); }
+
 /* ───── form ───── */
-form { display: flex; flex-direction: column; gap: .85rem; margin: 1.8rem 0 2rem; }
+form { display: flex; flex-direction: column; gap: .7rem; margin: .8rem 0 2rem; scroll-margin-top: 1rem; }
+.ask-form label {
+  display: flex; flex-direction: column; gap: .5rem;
+  font-family: var(--display); font-weight: 600; font-size: var(--caps-m);
+  letter-spacing: 0.08em; color: var(--accent-warm);
+}
 textarea {
   width: 100%;
-  background: rgba(34, 29, 51, 0.85);
+  min-height: 5.1rem;
+  background: rgba(27, 23, 42, 0.92);
   color: var(--ink);
-  border: 1px solid var(--rule);
-  border-radius: 10px;
-  padding: 1rem;
+  border: 1px solid var(--rule-strong);
+  border-radius: 12px;
+  padding: .85rem 1.05rem;
   font: inherit;
-  font-size: 1.05rem;
+  font-family: var(--text);
+  font-weight: 500;
+  font-size: var(--text-l);
+  line-height: 1.35;
+  letter-spacing: 0;
   resize: vertical;
+  box-shadow: 0 2px 14px rgba(0, 0, 0, 0.35) inset;
   transition: border-color .2s ease, box-shadow .2s ease;
 }
-textarea:focus {
-  outline: none;
+textarea:focus-visible {
+  outline-offset: 1px;
   border-color: var(--accent);
-  box-shadow: 0 0 0 3px rgba(201, 162, 39, 0.15);
+  box-shadow: 0 2px 14px rgba(0, 0, 0, 0.35) inset, 0 0 22px rgba(201, 162, 39, 0.2);
 }
-textarea::placeholder { color: rgba(236, 231, 218, 0.4); font-style: italic; }
+textarea::placeholder { color: #a9a1bc; font-style: italic; }
+/* The robot check and the button share a row: check on the left, ask on the right. */
+.ask-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem 1rem; }
+.ask-actions button { margin-left: auto; }
+.turnstile:empty { display: none; }
 
 button {
   align-self: flex-start;
@@ -106,11 +194,13 @@ button {
   color: #1a1626;
   border: 0;
   border-radius: 999px;
-  padding: .75rem 1.6rem;
+  min-height: 48px;
+  padding: .7rem 1.8rem;
   font: inherit;
-  font-family: "Cinzel", serif;
-  font-weight: 600;
-  font-size: 0.95rem;
+  font-family: var(--display);
+  font-weight: 700;
+  font-size: var(--caps-m);
+  line-height: 1.2;
   letter-spacing: 0.08em;
   cursor: pointer;
   box-shadow:
@@ -128,76 +218,284 @@ button:hover:not([disabled]) {
   transform: translateY(-1px);
 }
 button:active:not([disabled]) { transform: translateY(0); }
-button[disabled] { opacity: .55; cursor: wait; filter: grayscale(0.3); }
+button[disabled] { opacity: .55; cursor: not-allowed; filter: grayscale(0.3); }
+/* While the Guild deliberates the button glows instead of going grey. */
+button[aria-busy="true"] {
+  opacity: 1; cursor: progress; filter: none;
+  background: none; color: var(--accent-warm);
+  box-shadow: 0 0 0 1px rgba(201, 162, 39, 0.6) inset;
+  animation: glow 1.8s ease-in-out infinite;
+}
+
+/* ───── the debate ───── */
+/* The question on a dark plaque, so it reads over any part of the painting. */
+.question-block {
+  margin: 0 0 .7rem; padding: .8rem 1.1rem 1rem; text-align: center;
+  background: rgba(21, 19, 31, 0.78); border-radius: 12px;
+}
+.question-block blockquote {
+  margin: .55rem auto 0; max-width: 34rem;
+  font-size: var(--text-xl); font-style: italic; font-weight: 500; line-height: 1.25;
+  text-wrap: balance;
+}
+.question-block blockquote::before { content: "\201C"; color: var(--accent); }
+.question-block blockquote::after { content: "\201D"; color: var(--accent); }
+.council-status {
+  display: flex; align-items: center; justify-content: center; margin: 0 0 .2rem;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
+}
+.council-progress { margin: 0; font-style: italic; font-size: var(--text-s); color: var(--ink-soft); }
 
 /* ───── cards ───── */
 .card {
   display: flex;
-  gap: 1rem;
+  gap: 1.15rem;
   align-items: flex-start;
-  background: rgba(34, 29, 51, 0.9);
+  background: rgba(34, 29, 51, 0.93);
   border: 1px solid var(--rule);
   border-left: 4px solid var(--accent);
-  border-radius: 10px;
-  padding: 1.1rem 1.2rem;
+  border-radius: 12px;
+  padding: 1.15rem 1.35rem 1.2rem 1.2rem;
   margin: .9rem 0;
-  animation: rise .35s ease both;
-  transition: transform .2s ease, box-shadow .2s ease, border-color .2s ease;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.3);
+  animation: rise .5s cubic-bezier(.2, .8, .3, 1) both;
 }
-.card:hover {
-  transform: translateY(-1px);
-  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.35), 0 0 0 1px rgba(201, 162, 39, 0.15);
-}
+/* The left edge of a take says which way its wizard leaned. */
+.card[data-stance="supports"] { border-left-color: var(--lean-for); }
+.card[data-stance="opposes"] { border-left-color: var(--lean-against); }
+.card[data-stance="complicates"] { border-left-color: var(--lean-tangled); }
+.card[data-stance="reframes"] { border-left-color: var(--lean-sideways); }
+.card[data-stance="abstains"] { border-left-color: var(--lean-silent); }
 .card .portrait {
-  flex: 0 0 84px; width: 84px; height: 84px;
-  border-radius: 6px; object-fit: cover; display: block;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+  flex: 0 0 96px; width: 96px; height: 96px;
+  border-radius: 8px; object-fit: cover; display: block;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.5);
 }
+.card-wizard .portrait { animation: pop .55s .08s cubic-bezier(.2, 1.5, .4, 1) both; }
 .card .body { flex: 1 1 auto; min-width: 0; }
-/* card interior — a single stacked-prose body (React component class names) */
+/* card interior: a single stacked-prose body (React component class names) */
 .card header {
-  display: flex; align-items: baseline; flex-wrap: wrap;
-  gap: .6rem; margin: 0 0 .4rem;
+  display: flex; align-items: center; flex-wrap: wrap;
+  gap: .3rem .7rem; margin: 0 0 .35rem;
 }
 .card header h2 {
-  font-family: "Cinzel", serif; font-weight: 600;
-  letter-spacing: 0.04em; font-size: 1.05rem;
+  font-family: var(--display); font-weight: 600;
+  letter-spacing: 0.04em; font-size: var(--text-s); line-height: 1.3;
   color: var(--accent); margin: 0;
 }
+/* Cinzel's lower case is small capitals, so the stance word needs no transform. */
 .stance {
-  font-size: .7rem; text-transform: uppercase; letter-spacing: .08em;
-  border: 1px solid var(--rule); border-radius: 999px;
-  padding: .1rem .55rem; color: var(--accent-warm);
+  font-family: var(--display); font-weight: 600;
+  font-size: var(--caps-s); letter-spacing: .1em; line-height: 1.5;
+  border: 1px solid currentColor; border-radius: 999px;
+  padding: .08rem .65rem; color: var(--accent-warm); white-space: nowrap;
 }
-.confidence, .evidence { font-size: .78rem; opacity: .75; }
-.card .take p { margin: 0 0 .55rem; }
-.card .take p:last-child { margin-bottom: 0; }
-/* keyClaims / citations / the verdict map collapse behind <details> */
-.card .body > details { margin: .45rem 0 0; }
-.card .body > details > summary {
-  cursor: pointer; user-select: none;
-  font-size: .8rem; color: var(--accent); opacity: .8;
+.stance-supports, .stance-yes { color: var(--lean-for); }
+.stance-opposes, .stance-no { color: var(--lean-against); }
+.stance-complicates, .stance-it_depends { color: var(--lean-tangled); }
+.stance-reframes { color: var(--lean-sideways); }
+.stance-abstains, .stance-unanswerable, .stance-error { color: var(--lean-silent); }
+.confidence, .evidence { font-size: var(--text-s); font-style: italic; color: var(--ink-soft); }
+/* The take in one line, said first. */
+.card .summary {
+  margin: 0 0 .5rem;
+  font-size: var(--text-l); font-style: italic; font-weight: 600; line-height: 1.28;
+  color: var(--accent-warm);
 }
 .card .body p { margin: 0; }
-
-/* Verdict card: gold authority — matches the seal */
-.card-verdict {
-  border-left-color: var(--verdict);
-  border-left-width: 5px;
-  background:
-    linear-gradient(90deg, rgba(201, 162, 39, 0.05), rgba(34, 29, 51, 0.9) 40%);
+.card .take p { margin: 0 0 .6rem; }
+.card .take p:last-child { margin-bottom: 0; }
+/* keyClaims / citations / the verdict map collapse behind <details> */
+.card .body > details { margin: .5rem 0 0; }
+.card .body > details > summary {
+  cursor: pointer; user-select: none; width: fit-content;
+  font-family: var(--display); font-weight: 600; font-size: var(--caps-s);
+  letter-spacing: .08em; color: var(--accent); padding: .2rem 0;
 }
-.card-verdict header h2 { color: var(--accent-warm); }
-.card-error, .card-stream-error { opacity: .72; font-style: italic; }
+.card .body > details > summary:hover { color: var(--accent-warm); }
+.card .body > details > ul, .card .body > details > ol {
+  margin: .25rem 0 .2rem; padding-left: 1.3rem; font-size: var(--text-s);
+}
+.card .body > details li { margin: .15rem 0; }
+.card .citations a { display: inline-block; padding: .12rem 0; }
 
-@media (max-width: 540px) {
+/* A wizard who has not spoken yet: a dashed, quieter seat. */
+.card-thinking {
+  align-items: center; gap: .9rem; padding: .8rem 1.1rem;
+  background: rgba(34, 29, 51, 0.72);
+  border-style: dashed; border-color: var(--rule-strong); border-left-width: 1px;
+  box-shadow: none;
+}
+.card-thinking .portrait {
+  flex-basis: 60px; width: 60px; height: 60px;
+  animation: ponder 2.6s ease-in-out infinite;
+}
+.card-thinking p { margin: 0; font-style: italic; color: var(--ink-soft); }
+.card-thinking strong {
+  font-family: var(--display); font-style: normal; font-weight: 600;
+  font-size: var(--caps-m); letter-spacing: .04em; color: var(--accent);
+}
+.twinkle { display: inline-flex; gap: .3rem; margin-left: .5rem; vertical-align: middle; }
+.twinkle i {
+  width: .72rem; height: .72rem; background: var(--accent-warm); clip-path: var(--star);
+  animation: twinkle 1.5s ease-in-out infinite;
+}
+.twinkle i:nth-child(2) { animation-delay: .25s; }
+.twinkle i:nth-child(3) { animation-delay: .5s; }
+.waiting {
+  display: flex; align-items: center; flex-wrap: wrap; gap: .4rem .9rem;
+  margin: .7rem 0 0; padding: 0 .4rem;
+  font-style: italic; font-size: var(--text-s); color: var(--ink-soft);
+}
+.waiting ul { display: flex; flex-wrap: wrap; gap: .4rem 1rem; list-style: none; margin: 0; padding: 0; }
+.waiting li { display: inline-flex; align-items: center; gap: .45rem; font-style: normal; }
+.portrait-mini {
+  width: 34px; height: 34px; border-radius: 8px; object-fit: cover; display: block; flex: none;
+  box-shadow: 0 0 0 1px var(--rule-strong);
+}
+.card .portrait.portrait-mini { flex: none; width: 34px; height: 34px; }
+.waiting .portrait-mini { filter: grayscale(0.75); }
+
+/* Verdict: the one ceremony on the page. The seal is stamped onto the top
+   edge, the ruling is the largest word, and the wizards line up beneath it. */
+.card-verdict {
+  display: block;
+  margin-top: 4.4rem;
+  padding: 0 1.7rem 1.5rem;
+  border: 1px solid rgba(201, 162, 39, 0.6);
+  border-radius: 12px;
+  background:
+    radial-gradient(120% 16rem at 50% 0%, rgba(201, 162, 39, 0.2), transparent 70%),
+    rgba(28, 24, 43, 0.97);
+  box-shadow:
+    0 0 0 5px rgba(201, 162, 39, 0.1),
+    0 18px 50px rgba(0, 0, 0, 0.55);
+}
+.verdict-crest { flex-direction: column; align-items: center; gap: .1rem; margin: 0 0 1rem; text-align: center; }
+.seal-stamp { position: relative; margin-top: -3.4rem; }
+/* The painting is a seal on a red ground; the circle keeps the seal alone. */
+.card .seal {
+  flex: none; width: 148px; height: 148px; border-radius: 0;
+  clip-path: circle(40%); box-shadow: none;
+}
+.card-verdict .seal { margin: -14px; animation: stamp .7s .2s cubic-bezier(.3, 1.5, .5, 1) both; }
+.card-clerk .seal { width: 80px; height: 80px; margin: -10px; }
+.card-verdict header h2 {
+  font-size: var(--caps-m); letter-spacing: 0.22em; color: var(--accent); margin-top: .5rem;
+}
+.verdict-stance { margin: 0; }
+.verdict-stance .stance {
+  border: 0; padding: 0; white-space: normal;
+  font-family: "Cinzel Decorative", var(--display); font-weight: 700;
+  font-size: clamp(2.15rem, 8.8vw, 3.1rem); letter-spacing: 0.03em; line-height: 1.15;
+  text-shadow: 0 0 26px color-mix(in srgb, currentColor 45%, transparent), 0 2px 6px rgba(0, 0, 0, 0.7);
+}
+.verdict-meta { margin: 0; }
+.card-verdict .take { font-size: var(--text-l); }
+.sparks { position: absolute; inset: 0; pointer-events: none; }
+.sparks i {
+  position: absolute; width: 20px; height: 20px;
+  background: var(--accent-warm); clip-path: var(--star);
+  animation: spark 1s .62s ease-out both;
+}
+.sparks i:nth-child(1) { left: -30px; top: 20px; --fly: -34px, -18px; }
+.sparks i:nth-child(2) { right: -34px; top: 4px; --fly: 36px, -24px; width: 28px; height: 28px; animation-delay: .68s; }
+.sparks i:nth-child(3) { left: -16px; bottom: 2px; --fly: -40px, 16px; width: 15px; height: 15px; animation-delay: .76s; }
+.sparks i:nth-child(4) { right: -18px; bottom: 12px; --fly: 40px, 14px; animation-delay: .65s; }
+.sparks i:nth-child(5) { left: 44%; top: -26px; --fly: 6px, -30px; width: 15px; height: 15px; animation-delay: .72s; }
+
+/* How each wizard leaned: a row of small portraits, each ringed in its colour. */
+.leanings {
+  display: flex; flex-wrap: wrap; justify-content: center; gap: .9rem .5rem;
+  list-style: none; margin: 1.2rem 0 .4rem; padding: 1.1rem 0 0;
+  border-top: 1px solid var(--rule);
+}
+.leanings li {
+  display: flex; flex-direction: column; align-items: center; gap: .15rem;
+  width: 7.2rem; text-align: center; font-size: var(--text-s); line-height: 1.15;
+}
+.leanings li[data-stance="supports"] { color: var(--lean-for); }
+.leanings li[data-stance="opposes"] { color: var(--lean-against); }
+.leanings li[data-stance="complicates"] { color: var(--lean-tangled); }
+.leanings li[data-stance="reframes"] { color: var(--lean-sideways); }
+.leanings li[data-stance="abstains"] { color: var(--lean-silent); }
+.leanings .portrait.portrait-mini {
+  width: 60px; height: 60px; margin-bottom: .4rem;
+  box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px currentColor;
+}
+.leanings .lean-name { color: var(--ink); font-weight: 600; }
+.leanings .stance { border: 0; padding: 0; }
+
+.card-error, .card-stream-error { font-style: italic; color: var(--ink-soft); border-left-color: var(--lean-silent); }
+.card-error h2 { font-style: normal; }
+
+/* After the verdict: share it, or ask again. */
+.share-affordance {
+  display: flex; align-items: center; justify-content: center; flex-wrap: wrap;
+  gap: .7rem 1.1rem; margin: 1.8rem 0 0;
+}
+.share-affordance button { align-self: center; }
+.share-affordance a { font-size: var(--text-s); overflow-wrap: anywhere; padding: .6rem 0; }
+.ask-again { margin: .5rem 0 0; text-align: center; font-style: italic; }
+.ask-again a { display: inline-block; padding: .75rem .5rem; }
+
+@media (max-width: 560px) {
+  :root { --text-m: 1.2rem; --text-l: 1.3rem; --text-xl: 1.45rem; }
   .hall { padding: 2.5rem 1rem 5rem; }
-  .card .portrait { flex-basis: 64px; width: 64px; height: 64px; }
+  .homepage { padding: 1.2rem .9rem 4rem; }
+  .masthead { margin-bottom: 1rem; }
+  .tagline { font-size: var(--text-m); }
+  .ask-actions button { width: 100%; margin-left: 0; }
+  /* On a phone the portrait sits beside the name and the words take the full
+     width underneath, instead of being squeezed into a column beside it. */
+  .card-wizard, .card-error { display: block; padding: 1rem 1.05rem 1.1rem .95rem; }
+  .card-wizard .portrait, .card-error .portrait { float: left; width: 68px; height: 68px; margin: 0 .85rem .3rem 0; }
+  .card-wizard header, .card-error header { min-height: 72px; align-content: center; margin: 0; }
+  .card-wizard .summary { clear: left; padding-top: .35rem; }
+  .card-error .reason { clear: left; padding-top: .35rem; }
+  .card-verdict { padding: 0 1.05rem 1.2rem; }
+  .leanings { gap: .9rem .2rem; }
+  .leanings li { width: 6.3rem; }
+  /* Fingers need more room than a cursor. */
+  .card .body > details > summary { padding: .8rem .6rem .8rem 0; }
+  .card .citations a { padding: .6rem 0; }
 }
 
 @keyframes rise {
-  from { opacity: 0; transform: translateY(8px); }
+  from { opacity: 0; transform: translateY(12px); }
   to   { opacity: 1; transform: none; }
+}
+@keyframes pop {
+  from { opacity: 0; transform: scale(.6) rotate(-8deg); }
+  to   { opacity: 1; transform: none; }
+}
+@keyframes ponder {
+  0%, 100% { transform: rotate(-3deg); }
+  50% { transform: rotate(3deg) translateY(-2px); }
+}
+@keyframes twinkle {
+  0%, 100% { opacity: .25; transform: scale(.7); }
+  50% { opacity: 1; transform: scale(1.15) rotate(45deg); }
+}
+@keyframes glow {
+  0%, 100% { box-shadow: 0 0 0 1px rgba(201, 162, 39, 0.6) inset, 0 0 6px rgba(201, 162, 39, 0.15); }
+  50% { box-shadow: 0 0 0 1px rgba(247, 223, 154, 0.9) inset, 0 0 22px rgba(201, 162, 39, 0.45); }
+}
+@keyframes stamp {
+  0% { opacity: 0; transform: scale(2.1) rotate(-24deg); }
+  60% { opacity: 1; transform: scale(.94) rotate(3deg); }
+  100% { opacity: 1; transform: none; }
+}
+@keyframes spark {
+  0% { opacity: 0; transform: scale(0); }
+  35% { opacity: 1; transform: translate(var(--fly)) scale(1.2) rotate(40deg); }
+  100% { opacity: 0; transform: translate(var(--fly)) scale(0) rotate(90deg); }
+}
+/* Nothing moves for a visitor who asked for stillness; the sparks stay hidden. */
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+  .sparks { display: none; }
 }
 
 /* ───── Meet the Guild preview (bottom of page, hidden once a question is asked) ───── */
@@ -271,66 +569,120 @@ button[disabled] { opacity: .55; cursor: wait; filter: grayscale(0.3); }
 }
 
 /* --- Interactive guild gallery (W2) --- */
-.guild-count { text-align: center; color: var(--ink); opacity: 0.75; margin: 0.25rem 0 1rem; }
+.guild { margin: 0; text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85); }
+.guild-count {
+  text-align: center; font-style: italic; font-size: var(--text-s);
+  color: var(--ink-soft); margin: 0.05rem 0 0.45rem;
+}
 
 .guild-grid {
   list-style: none; padding: 0; margin: 0;
-  display: flex; flex-wrap: wrap; justify-content: center; gap: 0.5rem;
+  display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0.35rem 0.5rem;
 }
-.guild-grid > li { margin: 0; }
+.guild-grid > li { margin: 0; display: flex; }
+/* With room to spare the gallery runs a little wider than the reading column,
+   so titles and techniques sit on fewer lines. */
+@media (min-width: 880px) { .guild-grid { margin-inline: -2.2rem; } }
 
 button.guild-member {
-  display: flex; flex-direction: column; align-items: center; gap: 0.2rem;
-  width: 8.5rem; background: none; color: inherit; font: inherit;
-  border: 1px solid transparent; border-radius: 12px; padding: 0.6rem 0.4rem;
-  cursor: pointer; position: relative; text-align: center;
-  transition: border-color 0.15s ease, opacity 0.15s ease, background 0.15s ease;
+  flex: 1; align-self: stretch; min-width: 0; min-height: 0;
+  display: flex; flex-direction: column; align-items: center; gap: 0.05rem;
+  background: none; color: inherit; font: inherit; letter-spacing: 0; line-height: 1.2;
+  border: 0; border-radius: 12px; padding: 0.45rem 0.3rem 0.5rem;
+  cursor: pointer; position: relative; text-align: center; box-shadow: none;
+  transition: box-shadow 0.15s ease, background 0.15s ease;
 }
-button.guild-member:hover,
-button.guild-member:focus-visible { border-color: var(--accent); outline: none; background: var(--panel); }
-button.guild-member[aria-pressed="true"] { border-color: var(--rule); }
+button.guild-member:hover:not([disabled]) { filter: none; transform: none; }
+button.guild-member:hover:not([disabled]),
+button.guild-member:focus-visible { box-shadow: inset 0 0 0 1px var(--accent); background: rgba(34, 29, 51, 0.85); }
 
-/* Gallery thumbnail portrait. The .portrait-small class the component uses had
-   no sizing rule, so portraits fell back to their natural 1024px size. Constrain
-   to the card width as a square thumbnail (mirrors .card .portrait styling). */
+/* Gallery thumbnail portrait: a square the width of its card. */
 .guild-member .portrait,
 .portrait-small {
-  width: 100%; height: auto; aspect-ratio: 1 / 1;
+  width: 100%; max-width: 92px; height: auto; aspect-ratio: 1 / 1;
   object-fit: cover; display: block;
-  border-radius: 8px;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+  border-radius: 8px; margin-bottom: 0.35rem;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.5);
+  transition: transform 0.25s cubic-bezier(.3, 1.6, .5, 1), filter 0.2s ease;
+}
+/* A wizard leans in when noticed. */
+button.guild-member:hover .portrait,
+button.guild-member:focus-visible .portrait { transform: rotate(-3deg) scale(1.06); }
+button.guild-member:nth-child(even):hover .portrait { transform: rotate(3deg) scale(1.06); }
+
+button.guild-member strong {
+  font-family: var(--display); font-weight: 600; font-size: var(--caps-m);
+  letter-spacing: 0.02em; color: var(--ink);
+}
+button.guild-member .title { font-style: italic; font-size: var(--text-s); line-height: 1.15; color: var(--ink-soft); }
+button.guild-member .technique {
+  font-family: var(--display); font-weight: 500; font-size: var(--caps-s);
+  letter-spacing: 0.04em; color: var(--accent); margin-top: 0.15rem;
 }
 
-/* Disabled wizard: greyed-out portrait + dimmed card */
-.guild-member-off { opacity: 0.5; }
-.guild-member-off .portrait { filter: grayscale(1); }
+/* A wizard sent home: grey portrait, quieter name. Seated wizards keep their colour. */
+.guild-member-off .portrait { filter: grayscale(1) brightness(0.7); }
+button.guild-member-off strong,
+button.guild-member-off .title, button.guild-member-off .technique { color: var(--ink-dim); }
 
-button.guild-member .title { font-size: 0.8rem; opacity: 0.85; }
-button.guild-member .technique { font-size: 0.72rem; color: var(--accent-warm); }
-
-/* Technique blurb: hidden until hover/focus (always exposed via aria-label) */
+/* Technique blurb: a card above the portrait on hover or keyboard focus. Touch
+   screens have no hover, so the line under the grid (.guild-lens) carries it. */
 .technique-blurb {
   display: none; position: absolute; bottom: calc(100% + 6px); left: 50%;
-  transform: translateX(-50%); width: max-content; max-width: 220px; z-index: 5;
-  padding: 0.5rem 0.6rem; background: var(--panel); color: var(--ink);
+  transform: translateX(-50%); width: max-content; max-width: 250px; z-index: 5;
+  padding: 0.55rem 0.7rem; background: var(--panel); color: var(--ink); text-shadow: none;
   border: 1px solid var(--accent); border-radius: 8px;
-  font-size: 0.8rem; line-height: 1.3; text-align: left; pointer-events: none;
+  font-size: var(--text-s); line-height: 1.3; text-align: left; pointer-events: none;
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
 }
-button.guild-member:hover .technique-blurb,
-button.guild-member:focus-visible .technique-blurb { display: block; }
+@media (hover: hover) {
+  button.guild-member:hover .technique-blurb,
+  button.guild-member:focus-visible .technique-blurb { display: block; }
+}
+.guild-lens {
+  margin: 0.5rem auto 0; max-width: 37rem; min-height: 2.6em;
+  text-align: center; font-size: var(--text-s); line-height: 1.3; color: var(--ink-soft);
+  text-wrap: balance;
+}
+.guild-lens strong { font-weight: 700; color: var(--accent-warm); }
 
-.form-hint { text-align: center; color: var(--accent-warm); opacity: 0.9; margin: 0.25rem 0; font-size: 0.9rem; }
+@media (max-width: 560px) {
+  /* All ten on two rows, so the question box is on the first screen. The title
+     and technique move into the line under the grid. */
+  .guild-grid { gap: 0.2rem 0.125rem; margin-inline: -0.45rem; }
+  button.guild-member { padding: 0.3rem 0 0.4rem; border-radius: 8px; }
+  .guild-member .portrait { width: calc(100% - 6px); margin-bottom: 0.25rem; }
+  /* 13px Cormorant is the largest size at which the longest name fits one
+     line in a fifth of a 360px screen. */
+  button.guild-member strong {
+    font-family: var(--text); font-weight: 600; font-size: 0.8125rem;
+    letter-spacing: 0; line-height: 1.15; overflow-wrap: anywhere;
+  }
+  button.guild-member .title, button.guild-member .technique { display: none; }
+  .guild h2, .question-block h2 { letter-spacing: 0.16em; }
+}
+
+.form-hint { text-align: center; color: var(--accent-warm); margin: 0.25rem 0; font-size: var(--text-s); font-style: italic; }
 
 /* --- Honest verdict map (W3) --- */
-.agreement-map { margin: 1rem 0; display: grid; gap: 0.75rem; }
-.agreement-map h3 { margin: 0 0 0.25rem; font-size: 0.95rem; }
-.agreement-map .agreements h3 { color: var(--accent-warm); }
-.agreement-map .splits h3 { color: var(--accent); }
-.agreement-map ul { margin: 0; padding-left: 1.1rem; }
+.agreement-map { margin: 1rem 0 0; }
+.agreement-map > div { margin: .7rem 0 0; }
+.agreement-map h3 {
+  margin: 0 0 0.25rem; font-family: var(--display); font-weight: 600;
+  font-size: var(--caps-s); letter-spacing: 0.08em;
+}
+.agreement-map .agreements h3 { color: var(--lean-for); }
+.agreement-map .splits h3 { color: var(--lean-tangled); }
+.agreement-map .dissents h3 { color: var(--lean-against); }
+.agreement-map ul { margin: 0; padding-left: 1.2rem; font-size: var(--text-s); }
+.agreement-map li { margin: .2rem 0; }
+.agreement-map .dissents ul { list-style: none; padding: 0; }
+.agreement-map .dissents li { position: relative; padding-left: 2.8rem; min-height: 34px; margin: .45rem 0; }
+.agreement-map .dissents .portrait-mini { position: absolute; left: 0; top: 0; }
 .verify-note {
-  margin: 1rem 0 0; padding: 0.6rem 0.8rem; border-left: 3px solid var(--accent);
-  background: var(--panel); border-radius: 6px; font-size: 0.85rem; opacity: 0.9;
+  margin: 1.1rem 0 0; padding: 0.65rem 0.9rem; border-left: 3px solid var(--accent);
+  background: rgba(21, 19, 31, 0.65); border-radius: 8px;
+  font-size: var(--text-s); font-style: italic; color: var(--ink-soft);
 }
 
 /* --- Follow-up rounds + form (W4b) --- */
