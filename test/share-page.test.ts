@@ -73,4 +73,10 @@ describe("renderShareHtml", () => {
     expect(html).toContain("still in session");
     expect(html).not.toContain('property="og:image"');
   });
+
+  it("shows how each wizard leaned and a way to ask a question of your own", () => {
+    const html = renderShareHtml(fakeCouncil());
+    expect(html).toContain('class="leanings"');
+    expect(html).toMatch(/<a href="\/">[^<]*question[^<]*<\/a>/);
+  });
 });

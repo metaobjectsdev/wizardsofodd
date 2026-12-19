@@ -29,7 +29,12 @@ export function SharePage({ data }: Props) {
   return (
     <main className="homepage share-page">
       <header className="masthead">
-        <h1>The Wizards of Odd</h1>
+        <h1><span>The Wizards</span> <span>of Odd</span></h1>
+        <div className="flourish" aria-hidden="true">
+          <span className="flourish-line" />
+          <span className="flourish-star" />
+          <span className="flourish-line" />
+        </div>
       </header>
       <section className="question-block">
         <h2>The question</h2>
@@ -39,8 +44,9 @@ export function SharePage({ data }: Props) {
         {records.map((turn, i) => (
           <WizardCard key={i} turn={turn} />
         ))}
-        {verdict ? <VerdictCard verdict={verdict} nameOf={nameOf} /> : null}
+        {verdict ? <VerdictCard verdict={verdict} nameOf={nameOf} turns={records} /> : null}
       </section>
+      <p className="ask-again"><a href="/">Ask the Guild a question of your own</a></p>
     </main>
   );
 }

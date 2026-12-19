@@ -44,6 +44,7 @@ export function AskForm({ siteKey, onSubmit, busy, blocked = false, blockedMessa
 
   return (
     <form
+      id="ask"
       className="ask-form"
       onSubmit={(e) => {
         e.preventDefault();
@@ -65,11 +66,13 @@ export function AskForm({ siteKey, onSubmit, busy, blocked = false, blockedMessa
           required
         />
       </label>
-      <div ref={turnstileRef} className="turnstile" />
       {blocked && blockedMessage ? <p className="form-hint">{blockedMessage}</p> : null}
-      <button type="submit" disabled={!canSubmit}>
-        {busy ? "The Guild deliberates…" : "Ask the Guild"}
-      </button>
+      <div className="ask-actions">
+        <div ref={turnstileRef} className="turnstile" />
+        <button type="submit" disabled={!canSubmit} aria-busy={busy}>
+          {busy ? "The Guild deliberates…" : "Ask the Guild"}
+        </button>
+      </div>
     </form>
   );
 }

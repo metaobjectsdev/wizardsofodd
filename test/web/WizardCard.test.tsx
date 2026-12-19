@@ -31,6 +31,13 @@ describe("WizardCard", () => {
     expect(container.textContent).toContain("72%");
   });
 
+  it("leads with the one-line summary and marks the card with its stance", () => {
+    const { container } = render(<WizardCard turn={WIZARD_TURN} />);
+    expect(container.querySelector(".summary")?.textContent).toBe("Ship.");
+    expect(container.querySelector(".confidence")?.textContent).toBe("72% sure");
+    expect(container.querySelector("article")?.getAttribute("data-stance")).toBe("supports");
+  });
+
   it("derives portrait src from wizardId", () => {
     const { container } = render(<WizardCard turn={WIZARD_TURN} />);
     const img = container.querySelector("img.portrait") as HTMLImageElement;

@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { render } from "@testing-library/react";
 import { VerdictCard } from "../../src/web/components/VerdictCard";
-import type { Verdict } from "../../src/web/hooks/useCouncilStream";
+import type { Verdict, WizardTurn } from "../../src/web/hooks/useCouncilStream";
 
 const VERDICT: Verdict = {
   stance: "it_depends",
@@ -32,6 +32,24 @@ describe("VerdictCard", () => {
     expect(li?.textContent).toContain("Madame Vexil");
     expect(li?.textContent).toContain("premise itself is suspect");
     expect((li?.querySelector("img.portrait-mini") as HTMLImageElement).getAttribute("src")).toBe("/portraits/vexil.webp");
+  });
+
+  it("shows how each wizard leaned when the turns are given", () => {
+    const turns: WizardTurn[] = [
+      { kind: "wizard", wizardId: "grumbel", wizardName: "Grumbel the Overcaffeinated", take: { stance: "opposes", takeMarkdown: "No.", oneLineSummary: "No.", confidence: 0.7, keyClaims: [] } },
+      { kind: "error", wizardId: "vexil", wizardName: "Madame Vexil the Riddling", reason: "Riddle unparseable." },
+    ];
+    const { container } = render(<VerdictCard verdict={VERDICT} turns={turns} nameOf={(id) => id === "grumbel" ? "Grumbel" : id} />);
+    const items = container.querySelectorAll(".leanings li");
+    expect(items).toHaveLength(1);
+    expect(items[0]?.textContent).toContain("Grumbel");
+    expect(items[0]?.textContent).toContain("opposes");
+    expect((items[0]?.querySelector("img") as HTMLImageElement).getAttribute("src")).toBe("/portraits/grumbel.webp");
+  });
+
+  it("omits the leanings row when no turns are given", () => {
+    const { container } = render(<VerdictCard verdict={VERDICT} />);
+    expect(container.querySelector(".leanings")).toBeNull();
   });
 
   it("omits the dissents section when none", () => {
