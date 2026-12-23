@@ -19,7 +19,9 @@
   // SEARCH_URL (the SearXNG endpoint for Lorekeeper's RAG) is intentionally NOT a
   // committed var — it's set as a Worker secret (`wrangler secret put SEARCH_URL`)
   // so a self-hosted endpoint isn't exposed in the repo. Unset, search degrades
-  // gracefully (no sources). TURNSTILE_SITE_KEY above is the public site key of the
+  // gracefully (no sources). An endpoint that uses Bearer token authentication also
+  // needs the optional `wrangler secret put SEARCH_API_TOKEN`.
+  // TURNSTILE_SITE_KEY above is the public site key of the
   // real wizardsofodd.com Turnstile widget (its secret is the TURNSTILE_SECRET Worker
   // secret); `vite build` bakes it into the SPA bundle and refuses a missing key or a
   // Cloudflare test key. A fork swaps in its own widget's key. The

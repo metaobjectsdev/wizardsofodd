@@ -21,6 +21,12 @@ export interface SearchParams {
    */
   cfAccessClientId?: string;
   cfAccessClientSecret?: string;
+  /**
+   * Optional API token for a search endpoint that uses Bearer authentication.
+   * Trimmed, then sent as `Authorization: Bearer <token>`; omitted when blank.
+   * Independent of the CF Access headers, so both can be sent together.
+   */
+  searchApiToken?: string;
 }
 
 // Placeholder for local dev only — production sets the SEARCH_URL secret. An
@@ -33,38 +39,59 @@ const MAX_RESULTS = 5;
 /**
  * Posts a search query to a SearXNG instance and returns the top results.
  * Designed to NEVER throw — failures (network, non-200, timeout, malformed JSON)
- * are swallowed and produce an empty array. Callers can treat an empty array
- * as "search unavailable" and degrade gracefully.
+ * are logged with `console.warn` and produce an empty array. Callers can treat an
+ * empty array as "search unavailable" and degrade gracefully. Log lines never
+ * include request headers, credentials or the query string.
  */
 export async function search(params: SearchParams): Promise<SearchResult[]> {
   const doFetch = params.fetchImpl ?? fetch;
   const base = params.searchUrl ?? DEFAULT_SEARCH_URL;
-  const url = new URL("/search", base);
-  url.searchParams.set("q", params.query);
-  url.searchParams.set("format", "json");
-  url.searchParams.set("safesearch", "1");
-
+  const token = params.searchApiToken?.trim();
   const headers: Record<string, string> = {};
   if (params.cfAccessClientId && params.cfAccessClientSecret) {
     headers["CF-Access-Client-Id"] = params.cfAccessClientId;
     headers["CF-Access-Client-Secret"] = params.cfAccessClientSecret;
   }
+  if (token) headers["Authorization"] = `Bearer ${token}`;
 
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), params.timeoutMs ?? DEFAULT_TIMEOUT_MS);
+  let target = "(invalid search URL)";
+  let queryString = "";
 
   try {
+    const url = new URL("/search", base);
+    url.searchParams.set("q", params.query);
+    url.searchParams.set("format", "json");
+    url.searchParams.set("safesearch", "1");
+    target = `${url.host}${url.pathname}`;
+    queryString = url.search;
+
     const res = await doFetch(url.toString(), { signal: controller.signal, headers });
-    if (!res.ok) return [];
-    const data = (await res.json().catch(() => ({}))) as { results?: Array<Partial<SearchResult>> };
+    if (!res.ok) {
+      console.warn(`search failed: HTTP ${res.status} from ${target}`);
+      return [];
+    }
+    const data = (await res.json()) as { results?: Array<Partial<SearchResult>> };
     return (data.results ?? []).slice(0, MAX_RESULTS).map((r) => ({
       title: r.title ?? "",
       url: r.url ?? "",
       content: r.content ?? "",
     }));
-  } catch {
+  } catch (err) {
+    // A runtime's error message can quote the request (e.g. a rejected header
+    // value or URL), so strip anything sensitive before logging it.
+    const detail = redact(
+      err instanceof Error ? `${err.name}: ${err.message}` : String(err),
+      [token, params.cfAccessClientId, params.cfAccessClientSecret, queryString],
+    );
+    console.warn(`search failed: ${target}: ${detail}`);
     return [];
   } finally {
     clearTimeout(timeout);
   }
+}
+
+function redact(text: string, secrets: Array<string | undefined>): string {
+  return secrets.reduce<string>((out, s) => (s ? out.split(s).join("[redacted]") : out), text);
 }

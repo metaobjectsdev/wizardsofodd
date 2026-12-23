@@ -34,6 +34,8 @@ export interface Env {
   /** Optional CF Access service-token credentials so the Worker can reach a CF-Access-protected search endpoint. */
   CF_ACCESS_CLIENT_ID?: string;
   CF_ACCESS_CLIENT_SECRET?: string;
+  /** Optional API token so the Worker can reach a search endpoint that uses Bearer authentication. */
+  SEARCH_API_TOKEN?: string;
 }
 
 const app = new Hono<{ Bindings: Env }>();
@@ -175,6 +177,7 @@ app.post("/api/council", async (c) => {
           searchUrl: c.env.SEARCH_URL,
           cfAccessClientId: c.env.CF_ACCESS_CLIENT_ID,
           cfAccessClientSecret: c.env.CF_ACCESS_CLIENT_SECRET,
+          searchApiToken: c.env.SEARCH_API_TOKEN,
         });
         let ordinal = 0;
         const registry = selectRegistry(WIZARD_REGISTRY, wizardIds);

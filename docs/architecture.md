@@ -41,6 +41,7 @@ A single Cloudflare Worker handles everything:
         │     Secrets:                                             │
         │       ANTHROPIC_API_KEY                                  │
         │       CF_ACCESS_CLIENT_ID, CF_ACCESS_CLIENT_SECRET       │
+        │       SEARCH_API_TOKEN (optional)                        │
         │                                                          │
         └─────────────────────┬────────────────────────────────────┘
                               │
@@ -70,8 +71,9 @@ A single Cloudflare Worker handles everything:
    message keyed by reason.
 4. **Begin SSE stream** — `text/event-stream`, no cache.
 5. **Search ONCE** — pre-fetch `SearchResult[]` from `searxng.example.com` (with
-   CF Access service-token headers). Three-second timeout; failure returns `[]`
-   gracefully. See [ADR-0004](./adr/0004-searxng-via-cf-access.md).
+   CF Access service-token headers, plus a Bearer token when `SEARCH_API_TOKEN` is
+   set). Three-second timeout; failure is logged and returns `[]` gracefully.
+   See [ADR-0004](./adr/0004-searxng-via-cf-access.md).
 6. **Wizard loop (one iteration per selected wizard — 5 by default of a 10-persona roster)** — for each persona:
    - Build system prompt (`buildWizardSystem`): identity + voice rules +
      bickers-with + the wizard's structured cognitive technique block + refusal

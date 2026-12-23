@@ -124,7 +124,8 @@ npm run dev          # wrangler dev
 
 **Fork & deploy:** create your own Cloudflare KV + D1 and swap their ids in
 [`wrangler.jsonc`](wrangler.jsonc) (they're non-secret account resources); set a `SEARCH_URL`
-Worker secret if you want the optional SearXNG-backed search (it degrades gracefully without one).
+Worker secret if you want the optional SearXNG-backed search (it degrades gracefully without one),
+plus `SEARCH_API_TOKEN` (`wrangler secret put SEARCH_API_TOKEN`) if your endpoint expects a Bearer token.
 The committed Turnstile site key belongs to wizardsofodd.com, so swap in your own widget's keys
 ([runbook § Turnstile setup](docs/runbook.md#turnstile-setup-one-time-per-environment)).
 Portraits/background are AI-generated (local SDXL) and covered by the repo license.

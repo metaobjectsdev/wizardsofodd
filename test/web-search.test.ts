@@ -1,5 +1,5 @@
-import { describe, it, expect } from "vitest";
-import { search } from "../src/llm/web-search";
+import { describe, it, expect, vi, afterEach } from "vitest";
+import { search, type SearchParams } from "../src/llm/web-search";
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
@@ -104,5 +104,92 @@ describe("search", () => {
       fetchImpl: fakeFetch as unknown as typeof fetch,
     });
     expect(capturedHeaders?.get("cf-access-client-id")).toBeNull();
+  });
+});
+
+describe("search authorization", () => {
+  async function headersFor(extra: Partial<SearchParams>): Promise<Headers> {
+    let captured = new Headers();
+    const fakeFetch = async (_url: string, init?: RequestInit) => {
+      captured = new Headers(init?.headers as HeadersInit);
+      return jsonResponse({ results: [] });
+    };
+    await search({ query: "q", ...extra, fetchImpl: fakeFetch as unknown as typeof fetch });
+    return captured;
+  }
+
+  it("sends a trimmed Bearer token", async () => {
+    const headers = await headersFor({ searchApiToken: "  tok-123\n" });
+    expect(headers.get("authorization")).toBe("Bearer tok-123");
+  });
+
+  it("sends the Bearer token alongside CF-Access headers", async () => {
+    const headers = await headersFor({
+      searchApiToken: "tok-123",
+      cfAccessClientId: "id-123",
+      cfAccessClientSecret: "secret-xyz",
+    });
+    expect(headers.get("authorization")).toBe("Bearer tok-123");
+    expect(headers.get("cf-access-client-id")).toBe("id-123");
+    expect(headers.get("cf-access-client-secret")).toBe("secret-xyz");
+  });
+
+  it.each([undefined, "", "   "])("omits Authorization when the token is %o", async (searchApiToken) => {
+    const headers = await headersFor({ searchApiToken });
+    expect(headers.get("authorization")).toBeNull();
+  });
+});
+
+describe("search failure logging", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  async function warningFor(fakeFetch: (url: string, init?: RequestInit) => Promise<Response>): Promise<string> {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const out = await search({
+      query: "private question",
+      searchUrl: "https://search.test",
+      searchApiToken: "tok-123",
+      timeoutMs: 30,
+      fetchImpl: fakeFetch as unknown as typeof fetch,
+    });
+    expect(out).toEqual([]);
+    expect(warn).toHaveBeenCalledTimes(1);
+    const line = warn.mock.calls[0].join(" ");
+    expect(line).toContain("search.test/search");
+    expect(line).not.toContain("tok-123");
+    expect(line).not.toContain("private");
+    return line;
+  }
+
+  it("logs the status of a non-200 response", async () => {
+    const line = await warningFor(async () => new Response("nope", { status: 401 }));
+    expect(line).toContain("HTTP 401");
+  });
+
+  it("logs a network error", async () => {
+    const line = await warningFor(async () => { throw new TypeError("ECONNREFUSED"); });
+    expect(line).toContain("TypeError: ECONNREFUSED");
+  });
+
+  it("redacts the token and query string from an error message", async () => {
+    const line = await warningFor(async (url, init) => {
+      const auth = new Headers(init?.headers as HeadersInit).get("authorization");
+      throw new TypeError(`invalid request ${auth} ${url}`);
+    });
+    expect(line).toContain("Bearer [redacted]");
+  });
+
+  it("logs an abort on timeout", async () => {
+    const line = await warningFor((_url, init) =>
+      new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
+      }),
+    );
+    expect(line).toContain("AbortError");
+  });
+
+  it("logs a malformed JSON body", async () => {
+    const line = await warningFor(async () => new Response("<html>", { status: 200 }));
+    expect(line).toContain("SyntaxError");
   });
 });
