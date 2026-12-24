@@ -81,6 +81,14 @@ describe("prompt builders", () => {
     }
   });
 
+  it("wizard system prompt takes name, title and technique from the wizard data", () => {
+    for (const p of GUILD) {
+      const sys = buildWizardSystem({ ...p, name: "Zed", title: "the Renamed", technique: "new-technique" }, GUILD);
+      expect(sys, p.id).toMatch(/^You are Zed,? the Renamed, a member/);
+      expect(sys, p.id).toContain("**new-technique**");
+    }
+  });
+
   it("wizard messages include a Sources block when sources are provided", () => {
     const sources = [
       { title: "Wikipedia: rewrite", url: "https://en.wikipedia.org/wiki/Rewrite_(programming)", content: "A rewrite is..." },

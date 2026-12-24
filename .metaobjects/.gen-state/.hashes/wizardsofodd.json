@@ -118,7 +118,7 @@
     "sourceNode": "wizardsofodd::WizardOutput"
   },
   "src/db/generated/WizardSystemPayload.ts": {
-    "hash": "0b07658b09ebd006b84ee921c79366de185aed54a2db6ccd1e600cf3595b36e8",
+    "hash": "b65cb8dde2eab4cbf9082dde38adaf6fe3cdb4d19911f06b5e5334962f04e298",
     "generatedBy": "entity-file",
     "sourceNode": "wizardsofodd::WizardSystemPayload"
   },

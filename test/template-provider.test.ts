@@ -7,7 +7,7 @@ describe("templateProvider", () => {
     const text = templateProvider.resolve("wizards/grumbel-system");
     expect(text).toBeDefined();
     expect(text!.length).toBeGreaterThan(50);
-    expect(text!).toContain("Grumbel");
+    expect(text!).toContain("catastrophizes every possible outcome");
   });
 
   it("returns undefined for unknown refs", () => {
