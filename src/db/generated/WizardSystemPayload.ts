@@ -6,12 +6,18 @@ import { z } from "zod";
 import { type RivalLens, RivalLensInsertSchema } from "./RivalLens";
 
 export interface WizardSystemPayload {
+  name: string;
+  title: string;
+  technique: string;
   hasRivals: boolean;
   rivals?: RivalLens[] | undefined;
   turnNumber: number;
 }
 
 export const WizardSystemPayloadInsertSchema = z.object({
+  name: z.string().min(1),
+  title: z.string().min(1),
+  technique: z.string().min(1),
   hasRivals: z.boolean(),
   rivals: z.array(RivalLensInsertSchema).optional(),
   turnNumber: z.number().int(),
@@ -23,6 +29,27 @@ export const WizardSystemPayloadInsertSchema = z.object({
  */
 export const WizardSystemPayload = {
   $entity: "WizardSystemPayload",
+  name: {
+    name: "name",
+    label: "Name",
+    view: "text",
+    htmlType: "text",
+    rules: { required: "Name is required" },
+  },
+  title: {
+    name: "title",
+    label: "Title",
+    view: "text",
+    htmlType: "text",
+    rules: { required: "Title is required" },
+  },
+  technique: {
+    name: "technique",
+    label: "Technique",
+    view: "text",
+    htmlType: "text",
+    rules: { required: "Technique is required" },
+  },
   hasRivals: {
     name: "hasRivals",
     label: "Has Rivals",

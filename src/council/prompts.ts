@@ -66,6 +66,9 @@ export function buildWizardSystem(wizard: Wizard, all: readonly Wizard[]): strin
   // shared wizards/bicker partial, so the separator prose lives in the template
   // (visible to `meta verify`), never in a code-side .join(", ").
   const payload: WizardSystemPayload = {
+    name: wizard.name,
+    title: wizard.title,
+    technique: wizard.technique,
     hasRivals: rivalNames.length > 0,
     rivals: rivalNames.map((name, i) => ({ name, last: i === rivalNames.length - 1 })),
     turnNumber,

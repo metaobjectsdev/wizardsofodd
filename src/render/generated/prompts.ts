@@ -15,7 +15,7 @@ export function renderVerdictUser(payload: VerdictUserPayload, provider: Provide
 }
 
 export function renderBrikSystem(payload: WizardSystemPayload, provider: Provider): string {
-  return render({ ref: "wizards/brik-system", payload, format: "text", provider, verify: [{"name":"hasRivals"},{"name":"rivals","fields":[{"name":"name"},{"name":"last"}],"isArray":true},{"name":"turnNumber"}] });
+  return render({ ref: "wizards/brik-system", payload, format: "text", provider, verify: [{"name":"name"},{"name":"title"},{"name":"technique"},{"name":"hasRivals"},{"name":"rivals","fields":[{"name":"name"},{"name":"last"}],"isArray":true},{"name":"turnNumber"}] });
 }
 
 export function renderBrikUser(payload: WizardUserPayload, provider: Provider): string {
@@ -23,7 +23,7 @@ export function renderBrikUser(payload: WizardUserPayload, provider: Provider): 
 }
 
 export function renderDominoSystem(payload: WizardSystemPayload, provider: Provider): string {
-  return render({ ref: "wizards/domino-system", payload, format: "text", provider, verify: [{"name":"hasRivals"},{"name":"rivals","fields":[{"name":"name"},{"name":"last"}],"isArray":true},{"name":"turnNumber"}] });
+  return render({ ref: "wizards/domino-system", payload, format: "text", provider, verify: [{"name":"name"},{"name":"title"},{"name":"technique"},{"name":"hasRivals"},{"name":"rivals","fields":[{"name":"name"},{"name":"last"}],"isArray":true},{"name":"turnNumber"}] });
 }
 
 export function renderDominoUser(payload: WizardUserPayload, provider: Provider): string {
@@ -31,7 +31,7 @@ export function renderDominoUser(payload: WizardUserPayload, provider: Provider)
 }
 
 export function renderFabulaSystem(payload: WizardSystemPayload, provider: Provider): string {
-  return render({ ref: "wizards/fabula-system", payload, format: "text", provider, verify: [{"name":"hasRivals"},{"name":"rivals","fields":[{"name":"name"},{"name":"last"}],"isArray":true},{"name":"turnNumber"}] });
+  return render({ ref: "wizards/fabula-system", payload, format: "text", provider, verify: [{"name":"name"},{"name":"title"},{"name":"technique"},{"name":"hasRivals"},{"name":"rivals","fields":[{"name":"name"},{"name":"last"}],"isArray":true},{"name":"turnNumber"}] });
 }
 
 export function renderFabulaUser(payload: WizardUserPayload, provider: Provider): string {
@@ -39,7 +39,7 @@ export function renderFabulaUser(payload: WizardUserPayload, provider: Provider)
 }
 
 export function renderGrumbelSystem(payload: WizardSystemPayload, provider: Provider): string {
-  return render({ ref: "wizards/grumbel-system", payload, format: "text", provider, verify: [{"name":"hasRivals"},{"name":"rivals","fields":[{"name":"name"},{"name":"last"}],"isArray":true},{"name":"turnNumber"}] });
+  return render({ ref: "wizards/grumbel-system", payload, format: "text", provider, verify: [{"name":"name"},{"name":"title"},{"name":"technique"},{"name":"hasRivals"},{"name":"rivals","fields":[{"name":"name"},{"name":"last"}],"isArray":true},{"name":"turnNumber"}] });
 }
 
 export function renderGrumbelUser(payload: WizardUserPayload, provider: Provider): string {
@@ -47,7 +47,7 @@ export function renderGrumbelUser(payload: WizardUserPayload, provider: Provider
 }
 
 export function renderLorekeeperSystem(payload: WizardSystemPayload, provider: Provider): string {
-  return render({ ref: "wizards/lorekeeper-system", payload, format: "text", provider, verify: [{"name":"hasRivals"},{"name":"rivals","fields":[{"name":"name"},{"name":"last"}],"isArray":true},{"name":"turnNumber"}] });
+  return render({ ref: "wizards/lorekeeper-system", payload, format: "text", provider, verify: [{"name":"name"},{"name":"title"},{"name":"technique"},{"name":"hasRivals"},{"name":"rivals","fields":[{"name":"name"},{"name":"last"}],"isArray":true},{"name":"turnNumber"}] });
 }
 
 export function renderLorekeeperUser(payload: WizardUserPayload, provider: Provider): string {
@@ -55,7 +55,7 @@ export function renderLorekeeperUser(payload: WizardUserPayload, provider: Provi
 }
 
 export function renderNixSystem(payload: WizardSystemPayload, provider: Provider): string {
-  return render({ ref: "wizards/nix-system", payload, format: "text", provider, verify: [{"name":"hasRivals"},{"name":"rivals","fields":[{"name":"name"},{"name":"last"}],"isArray":true},{"name":"turnNumber"}] });
+  return render({ ref: "wizards/nix-system", payload, format: "text", provider, verify: [{"name":"name"},{"name":"title"},{"name":"technique"},{"name":"hasRivals"},{"name":"rivals","fields":[{"name":"name"},{"name":"last"}],"isArray":true},{"name":"turnNumber"}] });
 }
 
 export function renderNixUser(payload: WizardUserPayload, provider: Provider): string {
@@ -63,7 +63,7 @@ export function renderNixUser(payload: WizardUserPayload, provider: Provider): s
 }
 
 export function renderOzzimandiasSystem(payload: WizardSystemPayload, provider: Provider): string {
-  return render({ ref: "wizards/ozzimandias-system", payload, format: "text", provider, verify: [{"name":"hasRivals"},{"name":"rivals","fields":[{"name":"name"},{"name":"last"}],"isArray":true},{"name":"turnNumber"}] });
+  return render({ ref: "wizards/ozzimandias-system", payload, format: "text", provider, verify: [{"name":"name"},{"name":"title"},{"name":"technique"},{"name":"hasRivals"},{"name":"rivals","fields":[{"name":"name"},{"name":"last"}],"isArray":true},{"name":"turnNumber"}] });
 }
 
 export function renderOzzimandiasUser(payload: WizardUserPayload, provider: Provider): string {
@@ -71,7 +71,7 @@ export function renderOzzimandiasUser(payload: WizardUserPayload, provider: Prov
 }
 
 export function renderPibSystem(payload: WizardSystemPayload, provider: Provider): string {
-  return render({ ref: "wizards/pib-system", payload, format: "text", provider, verify: [{"name":"hasRivals"},{"name":"rivals","fields":[{"name":"name"},{"name":"last"}],"isArray":true},{"name":"turnNumber"}] });
+  return render({ ref: "wizards/pib-system", payload, format: "text", provider, verify: [{"name":"name"},{"name":"title"},{"name":"technique"},{"name":"hasRivals"},{"name":"rivals","fields":[{"name":"name"},{"name":"last"}],"isArray":true},{"name":"turnNumber"}] });
 }
 
 export function renderPibUser(payload: WizardUserPayload, provider: Provider): string {
@@ -79,7 +79,7 @@ export function renderPibUser(payload: WizardUserPayload, provider: Provider): s
 }
 
 export function renderTallySystem(payload: WizardSystemPayload, provider: Provider): string {
-  return render({ ref: "wizards/tally-system", payload, format: "text", provider, verify: [{"name":"hasRivals"},{"name":"rivals","fields":[{"name":"name"},{"name":"last"}],"isArray":true},{"name":"turnNumber"}] });
+  return render({ ref: "wizards/tally-system", payload, format: "text", provider, verify: [{"name":"name"},{"name":"title"},{"name":"technique"},{"name":"hasRivals"},{"name":"rivals","fields":[{"name":"name"},{"name":"last"}],"isArray":true},{"name":"turnNumber"}] });
 }
 
 export function renderTallyUser(payload: WizardUserPayload, provider: Provider): string {
@@ -87,7 +87,7 @@ export function renderTallyUser(payload: WizardUserPayload, provider: Provider):
 }
 
 export function renderVexilSystem(payload: WizardSystemPayload, provider: Provider): string {
-  return render({ ref: "wizards/vexil-system", payload, format: "text", provider, verify: [{"name":"hasRivals"},{"name":"rivals","fields":[{"name":"name"},{"name":"last"}],"isArray":true},{"name":"turnNumber"}] });
+  return render({ ref: "wizards/vexil-system", payload, format: "text", provider, verify: [{"name":"name"},{"name":"title"},{"name":"technique"},{"name":"hasRivals"},{"name":"rivals","fields":[{"name":"name"},{"name":"last"}],"isArray":true},{"name":"turnNumber"}] });
 }
 
 export function renderVexilUser(payload: WizardUserPayload, provider: Provider): string {

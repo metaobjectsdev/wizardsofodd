@@ -1,4 +1,5 @@
 # Payload for a wizard's system prompt. Personality is hardcoded in the .mustache file.
+# `name`, `title` and `technique` are the wizard's own data (data/wizards/).
 #
 # `rivals` is the structured list of rival wizards (name + a `last` flag), each a
 # RivalLens; the system template renders it with its own ", " separator through
@@ -12,6 +13,15 @@ metadata:
     - object.value:
         name: WizardSystemPayload
         children:
+          - field.string:
+              name: name
+              required: true
+          - field.string:
+              name: title
+              required: true
+          - field.string:
+              name: technique
+              required: true
           - field.boolean:
               name: hasRivals
               required: true
