@@ -28,8 +28,8 @@ first request: `crypto.randomUUID()`, `Path=/; Max-Age=31536000;
 SameSite=Lax; Secure; HttpOnly`. The cookie is the visitor's identity for
 all purposes:
 
-- **Rate limiting** — `RATE_LIMIT` KV counters are keyed by visitor cookie
-  (per-day per-visitor cap, plus a global daily cap, plus a kill-switch).
+- **Rate limiting** — the D1 spend ledger is keyed by visitor cookie, address hash
+  and site (see [ADR-0008](./0008-cost-defenses.md)).
 - **Persistence (Phase 2)** — every council row stores its visitor_id so
   abuse cleanup ("delete all councils from this visitor_id") is possible.
   The visitor_id is never rendered on the public share page; the URL is the
@@ -48,7 +48,9 @@ object explicitly and pass it to both response paths.
 nothing to sign up for, nothing to remember.
 
 **+** No PII in the system. The visitor_id is a random UUID; no email, no
-name, no IP stored long-term. The cookie itself is `HttpOnly` so JavaScript
+name, no raw IP stored. Each council does keep a truncated hash of the address
+([ADR-0008](./0008-cost-defenses.md)), which is a pseudonym rather than anonymous.
+The cookie itself is `HttpOnly` so JavaScript
 can't read it.
 
 **+** Rate limits genuinely limit a person (on one device) rather than

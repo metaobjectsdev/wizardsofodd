@@ -78,7 +78,7 @@ describe("turnLensFieldsFromWizardOutput", () => {
 
 describe("sharedCouncilFieldsFromCouncil", () => {
   const ROW: Council = {
-    id: "abc12xyz", visitorId: "secret-visitor", question: "Q?", status: "pending",
+    id: "abc12xyz", visitorId: "secret-visitor", ipHash: "secret-ip-hash", costMicroUsd: 123456, question: "Q?", status: "pending",
     verdictStance: null, verdictConfidence: null, verdictMarkdown: null, verdictEvidenceQuality: null,
     dissents: null, verdictAgreements: null, verdictSplits: null, verdictVerifyNote: null,
     createdAt: 1, completedAt: null,
@@ -93,5 +93,6 @@ describe("sharedCouncilFieldsFromCouncil", () => {
       createdAt: 1, completedAt: null,
     });
     expect(JSON.stringify(shared)).not.toContain("secret-visitor");
+    expect(JSON.stringify(shared)).not.toMatch(/secret-ip-hash|123456/);
   });
 });

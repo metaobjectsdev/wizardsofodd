@@ -1,5 +1,6 @@
 import type { SystemBlock } from "../llm/anthropic";
 import type { SearchResult } from "../llm/web-search";
+import type { CouncilBudget } from "../spend/meter";
 import { WIZARD_REGISTRY } from "../personas/generated/registry";
 import { templateProvider } from "../render/generated/templates";
 import { EvidenceGradeEnum, GuildVerdictEnum } from "../db/generated/enums";
@@ -37,12 +38,16 @@ export interface ConveneParams {
   registry?: typeof WIZARD_REGISTRY;
   /** Optional. When provided, the orchestrator pre-fetches sources ONCE and shares them with ALL wizards. */
   search?: SearchFn;
+  /** When provided, is asked before every LLM call and told what each one cost. */
+  budget?: CouncilBudget;
   /** Test seam — forwarded to `completeStructured`. */
   fetchImpl?: typeof fetch;
 }
 
 export async function* convene(params: ConveneParams): AsyncGenerator<CouncilEvent> {
-  const { question, search, apiKey, fetchImpl } = params;
+  const { question, search, apiKey, fetchImpl, budget } = params;
+  const onUsage = budget && budget.onUsage.bind(budget);
+  let outOfBudget = false;
   const registry = params.registry ?? WIZARD_REGISTRY;
   const all = registry.map((e) => e.wizard);
   const prior: PriorTurn[] = [];
@@ -62,6 +67,10 @@ export async function* convene(params: ConveneParams): AsyncGenerator<CouncilEve
   }
 
   for (const entry of registry) {
+    if (budget && !(await budget.mayCall())) {
+      outOfBudget = true;
+      break;
+    }
     const wizard = entry.wizard;
     const name = fullName(wizard);
     try {
@@ -89,7 +98,7 @@ export async function* convene(params: ConveneParams): AsyncGenerator<CouncilEve
       const userContent = entry.renderUser(buildWizardUserPayload(question, prior, sources), templateProvider).trimEnd();
 
       const take = await callEmitWizardTake({
-        apiKey, fetchImpl, system: wizardSystem, messages: [{ role: "user", content: userContent }],
+        apiKey, fetchImpl, onUsage, system: wizardSystem, messages: [{ role: "user", content: userContent }],
       });
       prior.push({ persona: wizard, take });
       yield { event: COUNCIL_EVENTS.wizard, data: { wizardId: wizard.id, wizardName: name, take } };
@@ -99,6 +108,17 @@ export async function* convene(params: ConveneParams): AsyncGenerator<CouncilEve
         data: { wizardId: wizard.id, wizardName: name, reason: `${wizard.name} is lost in thought and does not answer.` },
       };
     }
+  }
+
+  // A limit was reached, or the site was closed, mid-council: end it cleanly, without paying for a verdict.
+  if (outOfBudget || (prior.length > 0 && budget && !(await budget.mayCall()))) {
+    yield {
+      event: COUNCIL_EVENTS.verdict,
+      data: { verdict: unanswerableVerdict(
+        "The Guild had to close before it could finish. Any takes already given are above. Please return tomorrow.",
+      ) },
+    };
+    return;
   }
 
   // No wizard produced a take (e.g. the only selected wizard failed, or all of
@@ -118,7 +138,7 @@ export async function* convene(params: ConveneParams): AsyncGenerator<CouncilEve
   const vSys = buildVerdictSystem(all);
   const vMsgs = buildVerdictMessages(question, prior);
   try {
-    const verdict = await callEmitVerdict({ apiKey, fetchImpl, system: vSys, messages: vMsgs });
+    const verdict = await callEmitVerdict({ apiKey, fetchImpl, onUsage, system: vSys, messages: vMsgs });
     yield { event: COUNCIL_EVENTS.verdict, data: { verdict } };
   } catch {
     // A malformed verdict is absorbed by emitVerdict's canned fallback inside

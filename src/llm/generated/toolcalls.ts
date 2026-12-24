@@ -12,7 +12,7 @@
 // they propagate, so the caller can surface an honest failure instead of a
 // fabricated result.
 
-import { completeStructured, MalformedToolCallError, type AnthropicMessage, type SystemBlock } from "../anthropic";
+import { completeStructured, MalformedToolCallError, type AnthropicMessage, type SystemBlock, type UsageHook } from "../anthropic";
 import { VerdictOutputInsertSchema, type VerdictOutput } from "../../db/generated/VerdictOutput";
 import { WizardOutputInsertSchema, type WizardOutput } from "../../db/generated/WizardOutput";
 
@@ -21,6 +21,7 @@ export interface ToolcallParams {
   system: string | SystemBlock[];
   messages: AnthropicMessage[];
   fetchImpl?: typeof fetch;
+  onUsage?: UsageHook;
 }
 
 /**
@@ -38,9 +39,10 @@ function withReminder(system: string | SystemBlock[], reminder: string): string 
  * Strip undefined optional keys so exactOptionalPropertyTypes-style strictness
  * in completeStructured does not see an explicit `undefined` and complain.
  */
-function pickOptional(p: ToolcallParams): { fetchImpl?: typeof fetch } {
-  const o: { fetchImpl?: typeof fetch } = {};
+function pickOptional(p: ToolcallParams): Pick<ToolcallParams, "fetchImpl" | "onUsage"> {
+  const o: Pick<ToolcallParams, "fetchImpl" | "onUsage"> = {};
   if (p.fetchImpl !== undefined) o.fetchImpl = p.fetchImpl;
+  if (p.onUsage !== undefined) o.onUsage = p.onUsage;
   return o;
 }
 

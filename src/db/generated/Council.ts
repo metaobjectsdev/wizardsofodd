@@ -4,7 +4,7 @@
 
 import type { FilterAllowlist, SortAllowlist } from "@metaobjectsdev/runtime-ts/drizzle-fastify";
 import { type InferInsertModel, type InferSelectModel, sql } from "drizzle-orm";
-import { check, integer, real, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { check, index, integer, real, sqliteTable, text } from "drizzle-orm/sqlite-core";
 import { z } from "zod";
 import { CouncilNames } from "./Council.names";
 import { type Dissent, DissentInsertSchema } from "./Dissent";
@@ -25,7 +25,10 @@ export const councils = sqliteTable(CouncilNames.sources.primary.table, {
   verdictVerifyNote: text(CouncilNames.fields.verdictVerifyNote.column),
   createdAt: integer(CouncilNames.fields.createdAt.column).notNull(),
   completedAt: integer(CouncilNames.fields.completedAt.column),
+  ipHash: text(CouncilNames.fields.ipHash.column),
+  costMicroUsd: integer(CouncilNames.fields.costMicroUsd.column),
 }, (table) => [
+  index(CouncilNames.indexes.idx_councils_created_at.index).on(table.createdAt),
   check(`${CouncilNames.sources.primary.table}_${CouncilNames.fields.status.column}_chk`, sql`${sql.raw(CouncilNames.fields.status.column)} IN ('pending', 'partial', 'complete', 'error')`),
   check(`${CouncilNames.sources.primary.table}_${CouncilNames.fields.verdictStance.column}_chk`, sql`${sql.raw(CouncilNames.fields.verdictStance.column)} IN ('yes', 'no', 'it_depends', 'unanswerable')`),
   check(`${CouncilNames.sources.primary.table}_${CouncilNames.fields.verdictEvidenceQuality.column}_chk`, sql`${sql.raw(CouncilNames.fields.verdictEvidenceQuality.column)} IN ('strong', 'mixed', 'thin', 'none')`),
@@ -54,6 +57,8 @@ export const CouncilInsertSchema = z.object({
   verdictVerifyNote: z.string().optional(),
   createdAt: z.number().int(),
   completedAt: z.number().int().optional(),
+  ipHash: z.string().max(16).optional(),
+  costMicroUsd: z.number().int().optional(),
 });
 
 export const CouncilUpdateSchema = z.object({
@@ -70,6 +75,8 @@ export const CouncilUpdateSchema = z.object({
   verdictVerifyNote: z.string().optional().nullable(),
   createdAt: z.number().int().optional(),
   completedAt: z.number().int().optional().nullable(),
+  ipHash: z.string().max(16).optional().nullable(),
+  costMicroUsd: z.number().int().optional().nullable(),
 });
 
 /**
@@ -198,6 +205,19 @@ export const Council = {
   completedAt: {
     name: "completedAt",
     label: "Completed At",
+    view: "number",
+    htmlType: "number",
+  },
+  ipHash: {
+    name: "ipHash",
+    label: "Ip Hash",
+    view: "text",
+    htmlType: "text",
+    rules: { maxLength: { value: 16, message: "Must be 16 characters or fewer" } },
+  },
+  costMicroUsd: {
+    name: "costMicroUsd",
+    label: "Cost Micro Usd",
     view: "number",
     htmlType: "number",
   },

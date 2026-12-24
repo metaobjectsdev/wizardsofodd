@@ -18,10 +18,10 @@ A single Cloudflare Worker handles everything:
         │   │ Static assets   │    │  Hono app (src/index.ts) │    │
         │   │ (Vite build +   │    │                          │    │
         │   │  public/)       │    │  GET  /api/health        │    │
-        │   │ • index.html    │    │  POST /api/council  (SSE)│    │
-        │   │ • SPA bundle    │    │  GET  /c/:slug  (SSR)    │    │
-        │   │ • styles.css    │    │  GET  /c/:slug.json      │    │
-        │   │ • portraits/    │    │                          │    │
+        │   │ • index.html    │    │  GET  /api/health/spend  │    │
+        │   │ • SPA bundle    │    │  POST /api/council  (SSE)│    │
+        │   │ • styles.css    │    │  GET  /c/:slug  (SSR)    │    │
+        │   │ • portraits/    │    │  GET  /c/:slug.json      │    │
         │   └─────────────────┘    └──────────────────────────┘    │
         │           ▲                          │                   │
         │           │                          ▼                   │
@@ -33,11 +33,12 @@ A single Cloudflare Worker handles everything:
         │                                                          │
         │     Bindings:                                            │
         │       ASSETS      Fetcher    (static-asset binding)      │
-        │       RATE_LIMIT  KVNamespace                            │
-        │       DB          D1Database  (councils + council_turns) │
+        │       RATE_LIMIT  KVNamespace (switches + block list)    │
+        │       DB          D1Database  (councils, council_turns,  │
+        │                   spend_ledger)                          │
         │     Vars:                                                │
-        │       MAX_QUESTIONS_PER_DAY, GLOBAL_MAX_PER_DAY,         │
-        │       KILL_SWITCH, SEARCH_URL                            │
+        │       KILL_SWITCH, SEARCH_URL, the count and dollar      │
+        │       limits (see ADR-0008)                              │
         │     Secrets:                                             │
         │       ANTHROPIC_API_KEY                                  │
         │       CF_ACCESS_CLIENT_ID, CF_ACCESS_CLIENT_SECRET       │
@@ -63,12 +64,16 @@ A single Cloudflare Worker handles everything:
 ## Request flow: POST /api/council
 
 1. **Validate** — empty/whitespace question → 400. `length > 600` → 400.
-2. **Identify visitor** — read `woo_vid` cookie; mint a new one (`crypto.randomUUID()`)
-   if absent. The cookie is set on both the 429 response AND the streaming 200
-   `Response` so it round-trips even on errors.
-3. **Rate limit** — `RATE_LIMIT` KV: per-visitor daily counter + global daily
-   counter, plus a global kill-switch var. Blocked → 429 with an in-character
-   message keyed by reason.
+   More than `MAX_WIZARDS_PER_COUNCIL` wizards → 400.
+2. **Gates** — each refuses with a 429 and an in-character message, cheapest first:
+   the site is open (kill switch, burst trip); the request carries
+   `cf-connecting-ip` and its hash is not on the block list; Turnstile passes.
+3. **Admission** — identify the visitor by the `woo_vid` cookie, minting one if
+   absent (it is set on the ledger's 429 and on the streaming 200), then admit the
+   council with one conditional D1 `UPDATE` that checks every count and dollar limit
+   and reserves the council's worst-case cost (`src/spend/ledger.ts`). As calls
+   finish, the meter moves their priced `usage` from reserved to spent and ends the
+   council early if a cap is reached. See [ADR-0008](./adr/0008-cost-defenses.md).
 4. **Begin SSE stream** — `text/event-stream`, no cache.
 5. **Search ONCE** — pre-fetch `SearchResult[]` from `searxng.example.com` (with
    CF Access service-token headers, plus a Bearer token when `SEARCH_API_TOKEN` is
@@ -108,7 +113,7 @@ the council's public `SharedCouncil` view (no visitor id) and each turn's public
 `SharedTurn` view (no council id, ordinal or round). Every declared field is
 always present, a NULL column as `null`.
 
-## Request flow: GET / and GET /api/health
+## Request flow: GET /, GET /api/health and GET /api/health/spend
 
 `/` serves the Vite-built SPA shell from static assets. `GET /api/health` is a
 readiness probe for an external monitor (`src/handlers/health.ts`): no LLM call and
@@ -117,6 +122,9 @@ test key, that `TURNSTILE_SECRET` is set and is not the test bypass or a Cloudfl
 secret, that the served JS bundle carries that site key and no test site key, and that
 D1 and KV answer. It returns 200 with
 `{"ok":true,"checks":{...}}`, or 503 with the failing check set to `false`.
+
+`GET /api/health/spend` is the spend monitor's probe: `200 {"state":"ok"}`, or 503 with
+`warn`, `capped`, `killed` or `tripped`. It never states an amount.
 
 ## Frontend (src/web/)
 
@@ -166,7 +174,9 @@ historical parallels). See [ADR-0004](./adr/0004-searxng-via-cf-access.md).
 | Anthropic API call for one wizard fails | That wizard emits an in-character error event; council continues; verdict still attempted |
 | Verdict call fails | Generic "the wizards wandered off to argue" fallback verdict |
 | Search call fails / times out | Empty `SearchResult[]` returned; wizards proceed; Lorekeeper's prompt lampshades "my tower's library is unreachable today" |
-| Rate limit triggered | 429 with in-character message; no DB write, no LLM call |
+| A gate or limit refuses | 429 with in-character message; no council row, no LLM call |
+| A spend cap is reached mid-council | No further LLM call; the council closes with a fixed, unpaid verdict |
+| D1 or KV unavailable | The question is refused with a 500; no LLM call |
 
 ## Out of scope (current cut)
 

@@ -7,8 +7,8 @@ MetaObjects working rules.
 ## What this is
 
 **The Wizards of Odd** — a live public app at https://wizardsofodd.com: a council of
-ten eccentric AI wizard personas (five run by default; the visitor can enable any
-subset) answers a question via Anthropic tool-calls, then a Clerk delivers a verdict,
+ten eccentric AI wizard personas (five run by default; the visitor can seat up to
+seven) answers a question via Anthropic tool-calls, then a Clerk delivers a verdict,
 streamed over SSE. It's also a **reference implementation of MetaObjects** — one typed
 metadata spine drives the DB schema, the API types, the LLM prompts, and the SSE
 protocol, with a build-time drift gate. See [`README.md`](README.md) and
@@ -23,7 +23,7 @@ protocol, with a build-time drift gate. See [`README.md`](README.md) and
 | Frontend | React 18 SPA (Vite) for the home route; pure-SSR React for `/c/:slug` share routes |
 | LLM | Anthropic Claude API (`claude-sonnet-4-6`, declared as `@model` on each `template.toolcall`) |
 | Persistence | Cloudflare D1 + Drizzle, schema + queries driven by MetaObjects codegen (ADR-0002) |
-| Rate limit / bot gate | Workers KV + Cloudflare Turnstile |
+| Spend guard / bot gate | D1 spend ledger + Workers KV switches + Cloudflare Turnstile |
 | Search (optional, Lorekeeper's RAG) | a self-hosted SearXNG behind Cloudflare Access, via the `SEARCH_URL` secret; degrades gracefully if unset |
 | Metadata / codegen | `@metaobjectsdev/*@1.3.0` — loader, `meta gen` (codegen), `meta verify` (drift gate) |
 | Tests | Vitest via `@cloudflare/vitest-pool-workers` + jsdom |
@@ -32,7 +32,7 @@ protocol, with a build-time drift gate. See [`README.md`](README.md) and
 
 ```
 metaobjects/          the metadata SPINE (typed, durable)
-  meta-*.yaml           entities (Council, CouncilTurn) + value-objects (WizardOutput, payloads, …)
+  meta-*.yaml           entities (Council, CouncilTurn, SpendLedger) + value-objects (WizardOutput, payloads, …)
   abstracts/            shared abstract fields (shortSlug, the stance enums)
   prompts/              template.prompt declarations (meta-prompts-{wizards,verdict}.yaml)
   toolcalls/            template.toolcall declarations
@@ -42,7 +42,7 @@ data/                 instance data OUTSIDE the spine (loadMemory() treats metao
   templates/            external Mustache prompt text (wizards/, verdict/)
 codegen/generators/   OWNED composition-loaders generator (Council + its ordered turns)
 src/
-  index.ts              Hono Worker: council SSE endpoint, Env, Turnstile + rate-limit gates
+  index.ts              Hono Worker: council SSE endpoint, Env, Turnstile + spend gates
   council/              orchestrator.ts (convene) · prompts.ts (compose generated handles)
   codegen/              custom generators (sse-frames, structured-completion, wizard-registry,
                         wizard-data, mustache-templates, lineage-mappers) + wizardsofodd-provider.ts
@@ -51,7 +51,8 @@ src/
   render/               share-page.tsx (SSR), generated/{prompts,templates}.ts
   personas/generated/   wizards.ts + registry.ts (generated)
   web/                  React 18 SPA — components/, hooks/, lib/
-  middleware/           rateLimit.ts, turnstile.ts
+  spend/                the spend guard: limits, pricing, D1 ledger, meter, KV controls, health
+  middleware/           turnstile.ts
 src/**/generated/     GENERATED code — drift-gated, never hand-edited
 scripts/              generate-assets.ts (local ComfyUI, one-off), generate-favicons.ts, verify-portraits.ts
 docs/                 architecture.md, how-metaobjects-is-used.md, adr/, runbook.md

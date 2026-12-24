@@ -10,9 +10,11 @@ export const CouncilNames = {
   },
   fields: {
     completedAt: { name: "completedAt", column: "completed_at" },
+    costMicroUsd: { name: "costMicroUsd", column: "cost_micro_usd" },
     createdAt: { name: "createdAt", column: "created_at" },
     dissents: { name: "dissents", column: "dissents_json" },
     id: { name: "id", column: "id" },
+    ipHash: { name: "ipHash", column: "ip_hash" },
     question: { name: "question", column: "question" },
     status: { name: "status", column: "status" },
     verdictAgreements: { name: "verdictAgreements", column: "verdict_agreements_json" },
@@ -27,5 +29,7 @@ export const CouncilNames = {
   identities: {
     primary: { type: "identity", subType: "primary", name: "primary" },
   },
-  indexes: {},
+  indexes: {
+    idx_councils_created_at: { type: "index", subType: "lookup", name: "idx_councils_created_at", index: "idx_councils_created_at" },
+  },
 } as const;
