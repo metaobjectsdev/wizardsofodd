@@ -1,0 +1,6 @@
+commands:
+  # npm ci: the gate runs in a fresh worktree with no node_modules.
+  test: "npm ci && npm test"
+
+test:
+  live_evidence: false
