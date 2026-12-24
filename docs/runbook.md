@@ -50,6 +50,9 @@ The limits are vars in `wrangler.jsonc`; [ADR-0008](./adr/0008-cost-defenses.md)
 
 Point an uptime monitor at `/api/health/spend` and alert on any status other than 200.
 
+An address or visitor at its daily spend cap is refused until UTC midnight. Only repeated
+Turnstile failures block an address for seven days.
+
 To see what councils cost, or to lift a seven-day block on an address:
 
 ```bash

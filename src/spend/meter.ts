@@ -1,5 +1,5 @@
 import type { Db } from "../db/client";
-import { blockIp, closedState, tripBreaker, type ControlsEnv } from "./controls";
+import { closedState, tripBreaker, type ControlsEnv } from "./controls";
 import { chargeCouncil, releaseReservation, type Admission } from "./ledger";
 import { ATTEMPT_RESERVE_MICRO_USD, CALL_RESERVE_MICRO_USD, type SpendLimits } from "./limits";
 import { costMicroUsd, type AnthropicUsage } from "./pricing";
@@ -55,7 +55,6 @@ export class CouncilMeter implements CouncilBudget {
         this.stopped = true;
       }
       if (burst) await tripBreaker(this.env.RATE_LIMIT);
-      if (ipAtCap) await blockIp(this.env.RATE_LIMIT, this.admission.ipHash, "spend");
     } catch (err) {
       this.stopped = true;
       console.error("[spend] could not record a charge; stopping the council", err);

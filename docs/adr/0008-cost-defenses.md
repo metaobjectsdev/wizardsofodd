@@ -126,9 +126,10 @@ in D1.
   cannot be known is charged its full reservation.
 - **The site caps are hard; the per-source cap can be overshot** by about one council,
   because a source is refused only once it has reached the cap.
-- **Automatic cutoff.** An address that reaches its spend cap or its Turnstile failures
-  is blocked for seven days (`blk:i:<hash>`). Passing the burst cap closes the site
-  until the next UTC midnight (`ctl:trip`).
+- **Automatic cutoff.** An address or visitor that reaches its spend cap is refused until
+  UTC midnight, by the ledger alone, because a family or office can share one address. An
+  address that reaches its Turnstile failures is blocked for seven days (`blk:i:<hash>`).
+  Passing the burst cap closes the site until the next UTC midnight (`ctl:trip`).
 - **Manual cutoff.** `scripts/kill-switch.sh on` sets `ctl:kill` without a deploy. The
   `KILL_SWITCH` var still works and needs one.
 - **Everything fails closed**, including a missing `cf-connecting-ip` header (layer 3
