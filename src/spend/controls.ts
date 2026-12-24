@@ -35,9 +35,9 @@ export async function isBlocked(kv: KVNamespace, ipHash: string): Promise<boolea
   return (await kv.get(BLOCK_PREFIX + ipHash)) !== null;
 }
 
-/** Refuses every request from this address for seven days. */
-export async function blockIp(kv: KVNamespace, ipHash: string, reason: "spend" | "turnstile"): Promise<void> {
-  await kv.put(BLOCK_PREFIX + ipHash, reason, { expirationTtl: BLOCK_TTL_SECONDS });
+/** Refuses every request from this address for seven days, after repeated Turnstile failures. */
+export async function blockIp(kv: KVNamespace, ipHash: string): Promise<void> {
+  await kv.put(BLOCK_PREFIX + ipHash, "turnstile", { expirationTtl: BLOCK_TTL_SECONDS });
 }
 
 /**

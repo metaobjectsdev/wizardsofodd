@@ -114,7 +114,7 @@ async function runGates(
   });
   if (turnstile !== "passed") {
     if (turnstile === "rejected" && (await countTurnstileFailure(db, ipHash)) >= limits.turnstileFailuresPerDay) {
-      await blockIp(c.env.RATE_LIMIT, ipHash, "turnstile");
+      await blockIp(c.env.RATE_LIMIT, ipHash);
     }
     return refuse("turnstile");
   }

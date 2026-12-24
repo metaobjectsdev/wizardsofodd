@@ -35,7 +35,10 @@ beforeEach(async () => {
   await db.delete(councils);
   for (const { name } of (await env.RATE_LIMIT.list()).keys) await env.RATE_LIMIT.delete(name);
 });
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
 
 const seed = (row: Partial<typeof spendLedgers.$inferInsert>) =>
   db.insert(spendLedgers).values({ day: today(), scope: "all", ...row });
@@ -246,12 +249,28 @@ describe("mid-council limits", () => {
     expect(await m.mayCall()).toBe(false);
   });
 
-  it("stops a source at its cap and blocks the address", async () => {
+  it("refuses a source at its cap until UTC midnight, without blocking its address", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(Date.UTC(2026, 4, 20, 12));
+    const calls = mockAnthropic();
     const m = await meter();
     await db.update(spendLedgers).set({ spentMicroUsd: 590_010 }).where(eq(spendLedgers.scope, `i:${await hashIp(IP)}`));
     await m.onUsage("claude-sonnet-4-6", usage(15_000));
     expect(await m.mayCall()).toBe(false);
-    expect(await isBlocked(env.RATE_LIMIT, await hashIp(IP))).toBe(true);
+    expect(await isBlocked(env.RATE_LIMIT, await hashIp(IP))).toBe(false);
+    await m.close();
+
+    vi.setSystemTime(Date.UTC(2026, 4, 20, 23, 59, 59));
+    const refused = await ask();
+    expect(refused.status).toBe(429);
+    expect(((await refused.json()) as { error: string }).error).toMatch(/This dwelling/);
+    expect(calls).toHaveLength(0);
+
+    vi.setSystemTime(Date.UTC(2026, 4, 21));
+    const admitted = await ask();
+    expect(admitted.status).toBe(200);
+    await admitted.text();
+    expect(calls).toHaveLength(6);
   });
 
   it("trips the site when the last hour passes the burst cap, ignoring older spend", async () => {
@@ -287,7 +306,7 @@ describe("mid-council limits", () => {
 
 describe("blocked addresses", () => {
   it("refuses a blocked address before Turnstile is checked", async () => {
-    await blockIp(env.RATE_LIMIT, await hashIp(IP), "spend");
+    await blockIp(env.RATE_LIMIT, await hashIp(IP));
     // With no token, reaching Turnstile would give the ghost message instead.
     const res = await ask({ cfTurnstileToken: undefined });
     expect(res.status).toBe(429);
