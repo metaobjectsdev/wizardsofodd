@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { zodToJsonSchema } from "zod-to-json-schema";
+import type { AnthropicUsage } from "../spend/pricing";
 
 /**
  * The model's response could not be turned into a valid tool call — either no
@@ -33,6 +34,13 @@ export interface AnthropicMessage {
 }
 
 /**
+ * Told about every API attempt that may have been billed, before its content is
+ * looked at, so a malformed (and then retried) reply is counted too. `usage` is
+ * null when the cost is unknown.
+ */
+export type UsageHook = (model: string, usage: AnthropicUsage | null) => Promise<void>;
+
+/**
  * A single system-prompt block. Use `cache_control: { type: "ephemeral" }`
  * to opt into Anthropic prompt caching (5-minute TTL) for the block.
  * https://docs.anthropic.com/en/docs/build-with-claude/prompt-caching
@@ -55,6 +63,8 @@ export interface CompleteStructuredParams<T> {
   maxTokens: number;
   /** injectable for tests; defaults to global fetch */
   fetchImpl?: typeof fetch;
+  /** Records what each attempt cost. */
+  onUsage?: UsageHook;
   /** Tool name; Anthropic emits a tool_use block with this name. */
   toolName: string;
   /** Tool description shown to the model (kept short — the schema does the heavy lifting). */
@@ -66,6 +76,11 @@ export interface CompleteStructuredParams<T> {
 export async function completeStructured<T>(params: CompleteStructuredParams<T>): Promise<T> {
   const doFetch = params.fetchImpl ?? fetch;
   const inputSchema = zodToJsonSchema(params.toolSchema, { target: "jsonSchema7" });
+  // Once the request is on its way it may be billed, whatever comes back.
+  const costUnknown = async (err: unknown): Promise<never> => {
+    await params.onUsage?.(params.model, null);
+    throw err;
+  };
   const res = await doFetch(API_URL, {
     method: "POST",
     headers: {
@@ -85,14 +100,19 @@ export async function completeStructured<T>(params: CompleteStructuredParams<T>)
       }],
       tool_choice: { type: "tool", name: params.toolName },
     }),
-  });
+  }).catch(costUnknown);
 
+  // An HTTP error is not billed.
   if (!res.ok) {
     const detail = await res.text().catch(() => "");
     throw new AnthropicTransportError(`Anthropic API error ${res.status} ${res.statusText}: ${detail.slice(0, 200)}`, res.status);
   }
 
-  const data = (await res.json()) as { content?: Array<{ type: string; name?: string; input?: unknown }> };
+  const data = (await res.json().catch(costUnknown)) as {
+    content?: Array<{ type: string; name?: string; input?: unknown }>;
+    usage?: AnthropicUsage;
+  };
+  await params.onUsage?.(params.model, data.usage ?? null);
   const toolUse = (data.content ?? []).find((b) => b.type === "tool_use" && b.name === params.toolName);
   if (!toolUse) {
     throw new MalformedToolCallError(`completeStructured: no tool_use block named "${params.toolName}" in response`);

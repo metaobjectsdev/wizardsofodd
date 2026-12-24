@@ -34,6 +34,31 @@ Production deploys are direct from `main`. Smoke-check:
 curl -s https://wizardsofodd.com/api/health   # 200 {"ok":true,"checks":{...}}; 503 names the failing check
 ```
 
+## Stop or resume spending
+
+```bash
+scripts/kill-switch.sh on           # refuse new questions; no deploy, live within about a minute
+scripts/kill-switch.sh off          # reopen
+scripts/kill-switch.sh status       # closed by the operator, or by the automatic burst trip?
+scripts/kill-switch.sh reset-trip   # clear the burst trip before UTC midnight
+curl -s https://wizardsofodd.com/api/health/spend   # 200 {"state":"ok"}; 503 warn|capped|killed|tripped
+```
+
+A council already running finishes its current call, then stops. After `reset-trip`, the
+site trips again on the next council if the last 60 minutes are still over the burst cap.
+The limits are vars in `wrangler.jsonc`; [ADR-0008](./adr/0008-cost-defenses.md) lists them.
+
+Point an uptime monitor at `/api/health/spend` and alert on any status other than 200.
+
+To see what councils cost, or to lift a seven-day block on an address:
+
+```bash
+scripts/cf-deploy.sh wrangler d1 execute wizardsofodd --remote \
+  --command "SELECT day, councils, spent_micro_usd / 1e6 AS usd FROM spend_ledger WHERE scope = 'all' ORDER BY day DESC LIMIT 31"
+scripts/cf-deploy.sh wrangler kv key list --prefix blk:i: --binding RATE_LIMIT --remote
+scripts/cf-deploy.sh wrangler kv key delete blk:i:<hash> --binding RATE_LIMIT --remote
+```
+
 ## Live council smoke test
 
 ```bash
@@ -198,9 +223,11 @@ production for violating rows first.
 
 Shipped so far: `0001_init.sql` to `0005_drop_dead_followups.sql` (hand-written,
 from before the project adopted `meta migrate`), `0006_reconcile-schema.sql` (rebuild
-that brought the live schema in line with the metadata's CHECKs) and
+that brought the live schema in line with the metadata's CHECKs),
 `0007_link-verdict-and-council-id.sql` (rebuild for the verdict confidence CHECK,
-`council_turns.council_id` at the slug width, and the 600-char question cap).
+`council_turns.council_id` at the slug width, and the 600-char question cap) and `0008_spend-guard.sql` (the
+`spend_ledger` table, plus `ip_hash`, `cost_micro_usd` and a `created_at` index on
+`councils`; it only adds, so it needs no precheck).
 
 **Precheck before migration 0007.** Run these against production D1 before
 `npm run db:migrate:remote`:
@@ -267,14 +294,15 @@ schema production does not have yet.
    local `wrangler dev` can use it from `.dev.vars`; `GET /api/health` reports that
    value as not a real secret.
 
-## Anthropic console budget cap (one-time, per API key)
+## Anthropic console budget cap (one-time)
 
-The ultimate safety net — independent of any Worker code path.
+The ultimate safety net — independent of any Worker code path. Spend limits apply to an
+organization or a workspace, not to a single API key, so give the site's key a workspace
+of its own.
 
-1. Anthropic Console → Settings → Billing → Usage limits
-2. Pick the `wizards-of-odd` API key
-3. Set **Monthly spend limit: $20**
-4. When hit, Anthropic returns 429s; our existing error path renders
+1. In the Anthropic Console, create a workspace for the site and issue its API key there
+2. Set that workspace's **monthly spend limit to $20**
+3. When hit, Anthropic returns 429s; our existing error path renders
    "the tower went dark unexpectedly" gracefully.
 
 ## Pre-deploy checklist
@@ -307,7 +335,7 @@ before deploying — bypassing them ships the site open to abuse.
 # Healthcheck
 curl -s https://wizardsofodd.com/api/health   # 200 {"ok":true,"checks":{...}}; 503 names the failing check
 
-# Missing-token → 429
+# Missing-token → 429. Run it once: three failures in a day block your address for a week
 curl -s -X POST https://wizardsofodd.com/api/council \
   -H 'content-type: application/json' \
   -d '{"question":"test"}' \

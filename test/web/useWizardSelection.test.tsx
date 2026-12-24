@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { renderHook, act } from "@testing-library/react";
 import { useWizardSelection, SELECTION_STORAGE_KEY } from "../../src/web/hooks/useWizardSelection";
+import { DEFAULT_MAX_WIZARDS_PER_COUNCIL as MAX } from "../../src/config/council-limits";
 import { WIZARDS } from "../../src/personas/generated/wizards";
 
 const defaultIds = WIZARDS.filter((w) => w.defaultEnabled).map((w) => w.id).sort();
@@ -39,5 +40,16 @@ describe("useWizardSelection", () => {
     localStorage.setItem(SELECTION_STORAGE_KEY, JSON.stringify(["ghost1", "ghost2"]));
     const { result } = renderHook(() => useWizardSelection());
     expect([...result.current.enabledIds].sort()).toEqual(defaultIds);
+  });
+
+  it("never seats more than the server allows, by toggling or from storage", () => {
+    const all = WIZARDS.map((w) => w.id);
+    expect(all.length).toBeGreaterThan(MAX);
+    const { result } = renderHook(() => useWizardSelection());
+    for (const id of all) if (!result.current.enabledIds.has(id)) act(() => result.current.toggle(id));
+    expect(result.current.count).toBe(MAX);
+
+    localStorage.setItem(SELECTION_STORAGE_KEY, JSON.stringify(all));
+    expect(renderHook(() => useWizardSelection()).result.current.count).toBe(MAX);
   });
 });

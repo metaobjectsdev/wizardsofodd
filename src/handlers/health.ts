@@ -2,6 +2,7 @@ import type { Hono } from "hono";
 import type { Env } from "../index";
 import { isRealTurnstileSiteKey, isTurnstileTestKey } from "../config/turnstile-keys";
 import { TEST_BYPASS_SECRET } from "../middleware/turnstile";
+import { spendState } from "../spend/health";
 
 /**
  * GET /api/health — a cheap readiness probe for an external monitor. It makes
@@ -85,5 +86,13 @@ export function registerHealthRoutes(app: Hono<{ Bindings: Env }>): void {
     const report = await checkHealth(c.env);
     c.header("cache-control", "no-store");
     return c.json(report, report.ok ? 200 : 503);
+  });
+
+  // The spend monitor's probe: 503 from the warning level up, so that the status
+  // code alone raises the alert. The body is one word and never an amount.
+  app.get("/api/health/spend", async (c) => {
+    const state = await spendState(c.env);
+    c.header("cache-control", "no-store");
+    return c.json({ state }, state === "ok" ? 200 : 503);
   });
 }

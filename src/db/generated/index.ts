@@ -11,6 +11,7 @@ export * from "./RosterLens";
 export * from "./SharedCouncil";
 export * from "./SharedTurn";
 export * from "./SourceLens";
+export * from "./SpendLedger";
 export * from "./TurnLens";
 export * from "./VerdictFramePayload";
 export * from "./VerdictOutput";

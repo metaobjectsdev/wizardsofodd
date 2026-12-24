@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { fireEvent, render, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, waitFor } from "@testing-library/react";
 import { AskForm } from "../../src/web/components/AskForm";
 
 describe("AskForm", () => {
@@ -39,6 +39,23 @@ describe("AskForm", () => {
     await waitFor(() => expect((getByRole("button") as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(getByRole("button"));
     expect(onSubmit).toHaveBeenCalledWith("What?", "test-token");
+  });
+
+  it("disables submit again when the token expires", async () => {
+    let expire: (() => void) | undefined;
+    (window as Window & { turnstile?: unknown }).turnstile = {
+      render: (_el: HTMLElement, opts: { callback: (t: string) => void; "expired-callback"?: () => void }) => {
+        opts.callback("test-token");
+        expire = opts["expired-callback"];
+        return "widget-1";
+      },
+      reset: () => {},
+    };
+    const { getByRole, getByPlaceholderText } = render(<AskForm siteKey="x" onSubmit={vi.fn()} busy={false} />);
+    fireEvent.change(getByPlaceholderText(/wizarding consultancy/), { target: { value: "What?" } });
+    await waitFor(() => expect((getByRole("button") as HTMLButtonElement).disabled).toBe(false));
+    act(() => expire?.());
+    expect((getByRole("button") as HTMLButtonElement).disabled).toBe(true);
   });
 
   it("renders busy state", () => {

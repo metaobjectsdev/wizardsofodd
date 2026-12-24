@@ -111,7 +111,7 @@ Small custom generators (`sseFrames`, `structuredCompletion`, `wizardRegistry`, 
 A persona is instance data + prompt text, not code: drop `data/wizards/<id>.yaml`, two
 `data/templates/wizards/<id>-{system,user}.mustache` files, add the two `template.prompt`
 nodes, and a portrait — then `npm run gen:db`. The roster, the gallery, the council loop, and
-the drift gate all pick it up. (10 personas ship; 5 run by default, the visitor can enable any subset.)
+the drift gate all pick it up. (10 personas ship; 5 run by default, the visitor can seat up to 7.)
 
 ## Run it yourself
 

@@ -29,6 +29,8 @@ export function AskForm({ siteKey, onSubmit, busy, blocked = false, blockedMessa
           sitekey: siteKey,
           callback: (t) => setToken(t),
           "error-callback": () => setToken(null),
+          // The server counts a stale token as a failed challenge, so never send one.
+          "expired-callback": () => setToken(null),
         });
         setWidgetId(id);
       })

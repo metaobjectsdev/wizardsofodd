@@ -1,13 +1,13 @@
 {
   "src/db/generated/Council.lineage.ts": "48445da07df1e148f582442bb5d6b96d9109354c730e05adad5df2ce298b3888",
-  "src/db/generated/Council.names.ts": "2609c1411dad402955477c4e8f7885c89ae2c435847d3770be63164605dca8e1",
+  "src/db/generated/Council.names.ts": "59a7352eb3cd40278e1dee3f0f6230d7b308abfe562ff3eade87f5d3c1e4e00b",
   "src/db/generated/Council.queries.ts": {
     "hash": "afab05c72a46ea909921129667612c572d129c2126c26e260921ebea1fc73a65",
     "generatedBy": "composition-loaders",
     "sourceNode": "wizardsofodd::Council"
   },
   "src/db/generated/Council.ts": {
-    "hash": "d496c7cc789dd5abdc9aedfefa152d23790a4d90c87384a354ccace30e320b49",
+    "hash": "f28e4ec586e2ebceaebe614627f523218db71031ed30ba06f0d2b6683bebc025",
     "generatedBy": "entity-file",
     "sourceNode": "wizardsofodd::Council"
   },
@@ -69,6 +69,12 @@
     "hash": "869f46c09b69da6f30eac722844fa07075bf02b07c3f5c0fe91e3e003b9674d9",
     "generatedBy": "entity-file",
     "sourceNode": "wizardsofodd::SourceLens"
+  },
+  "src/db/generated/SpendLedger.names.ts": "7085b2323849aa35ba43cb1bb8aa09ab6f68184fb445580f4684248df6a69f8c",
+  "src/db/generated/SpendLedger.ts": {
+    "hash": "3ae9026fd35b55b89f9955113f505e0428b0badc63283038b01b978ad6c076ae",
+    "generatedBy": "entity-file",
+    "sourceNode": "wizardsofodd::SpendLedger"
   },
   "src/db/generated/TurnLens.lineage.ts": "d2b86debab88908d5799882482431b61aba49295673654d4e3c0d5633dc955ff",
   "src/db/generated/TurnLens.ts": {

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { DEFAULT_MAX_WIZARDS_PER_COUNCIL as MAX_WIZARDS } from "../../config/council-limits";
 import { WIZARDS } from "../../personas/generated/wizards";
 
 interface Props {
@@ -19,12 +20,13 @@ interface Props {
  */
 export function MeetTheGuild({ enabledIds, onToggle }: Props) {
   const count = enabledIds.size;
+  const full = count >= MAX_WIZARDS;
   const [peekId, setPeekId] = useState<string | null>(null);
   const peek = WIZARDS.find((w) => w.id === peekId);
   return (
     <section className="guild" aria-label="Meet the Guild">
       <h2>Meet the Guild</h2>
-      <p className="guild-count" aria-live="polite">{count} of {WIZARDS.length} wizards will answer</p>
+      <p className="guild-count" aria-live="polite">{count} of {WIZARDS.length} wizards will answer{full ? ". The table is full: send one home to seat another." : ""}</p>
       <ul className="guild-grid">
         {WIZARDS.map((w) => {
           const on = enabledIds.has(w.id);
@@ -34,6 +36,7 @@ export function MeetTheGuild({ enabledIds, onToggle }: Props) {
                 type="button"
                 className={`guild-member${on ? "" : " guild-member-off"}`}
                 aria-pressed={on}
+                aria-disabled={full && !on ? true : undefined}
                 aria-label={`${w.name}, ${w.title}. ${on ? "Enabled" : "Disabled"}. ${w.techniqueBlurb}`}
                 onClick={() => {
                   setPeekId(w.id);

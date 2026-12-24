@@ -12,7 +12,7 @@ function okFetch(captured: { url?: string; body?: URLSearchParams }): typeof fet
 }
 
 describe("verifyTurnstile", () => {
-  it("returns true when CF responds with success:true", async () => {
+  it("passes when CF responds with success:true", async () => {
     const captured: { url?: string; body?: URLSearchParams } = {};
     const ok = await verifyTurnstile({
       token: "tok-abc",
@@ -20,42 +20,48 @@ describe("verifyTurnstile", () => {
       remoteIp: "203.0.113.1",
       fetchImpl: okFetch(captured),
     });
-    expect(ok).toBe(true);
+    expect(ok).toBe("passed");
     expect(captured.url).toBe(SITE_VERIFY);
     expect(captured.body!.get("secret")).toBe("real-secret");
     expect(captured.body!.get("response")).toBe("tok-abc");
     expect(captured.body!.get("remoteip")).toBe("203.0.113.1");
   });
 
-  it("returns false when CF responds with success:false", async () => {
+  it("rejects a token CF refuses", async () => {
     const fetchImpl = (async () =>
       new Response(JSON.stringify({ success: false, "error-codes": ["invalid-input-response"] }), { status: 200 })) as unknown as typeof fetch;
     const ok = await verifyTurnstile({ token: "tok", secret: "s", fetchImpl });
-    expect(ok).toBe(false);
+    expect(ok).toBe("rejected");
   });
 
-  it("returns false on non-200 response", async () => {
+  it("is unavailable on a non-200 response", async () => {
     const fetchImpl = (async () => new Response("nope", { status: 500 })) as unknown as typeof fetch;
     const ok = await verifyTurnstile({ token: "tok", secret: "s", fetchImpl });
-    expect(ok).toBe(false);
+    expect(ok).toBe("unavailable");
   });
 
-  it("returns false when fetch throws (never propagates)", async () => {
+  it("is unavailable when fetch throws (never propagates)", async () => {
     const fetchImpl = (async () => { throw new Error("network down"); }) as unknown as typeof fetch;
     const ok = await verifyTurnstile({ token: "tok", secret: "s", fetchImpl });
-    expect(ok).toBe(false);
+    expect(ok).toBe("unavailable");
   });
 
-  it("returns false when token is missing, even with the bypass secret", async () => {
+  it("rejects a missing token, even with the bypass secret", async () => {
     const ok = await verifyTurnstile({ token: "", secret: TEST_BYPASS_SECRET });
-    expect(ok).toBe(false);
+    expect(ok).toBe("rejected");
   });
 
-  it("short-circuits to true when secret is the bypass marker AND token is present (without calling fetch)", async () => {
+  it("passes when secret is the bypass marker AND token is present (without calling fetch)", async () => {
     let called = false;
     const fetchImpl = (async () => { called = true; return new Response("", { status: 200 }); }) as unknown as typeof fetch;
     const ok = await verifyTurnstile({ token: "anything", secret: TEST_BYPASS_SECRET, fetchImpl });
-    expect(ok).toBe(true);
+    expect(ok).toBe("passed");
     expect(called).toBe(false);
+  });
+
+  it("does not blame the visitor when our own secret is refused", async () => {
+    const fetchImpl = (async () =>
+      new Response(JSON.stringify({ success: false, "error-codes": ["invalid-input-secret"] }), { status: 200 })) as unknown as typeof fetch;
+    expect(await verifyTurnstile({ token: "tok", secret: "s", fetchImpl })).toBe("unavailable");
   });
 });

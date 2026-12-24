@@ -72,8 +72,22 @@ metadata:
           - field.long:
               name: completedAt
               required: false
+          # Who asked (a truncated SHA-256 of the address, never the address) and what
+          # the council's LLM calls cost, in micro-dollars. Both are private: they are
+          # not on SharedCouncil. NULL on councils recorded before the spend guard.
+          - field.string:
+              name: ipHash
+              maxLength: 16
+              required: false
+          - field.long:
+              name: costMicroUsd
+              required: false
           - identity.primary:
               fields: [id]
+          # The rolling-hour burst check sums recent councils' cost on every call.
+          - index.lookup:
+              name: idx_councils_created_at
+              fields: [createdAt]
           - relationship.composition:
               name: turns
               objectRef: CouncilTurn

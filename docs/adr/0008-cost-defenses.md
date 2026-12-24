@@ -2,6 +2,7 @@
 
 **Status:** Accepted
 **Date:** 2026-05-25
+**Amended:** 2026-12-24 (see [Amendment](#amendment-2026-12-24-the-spend-guard), which replaces layers 3 and 4)
 
 ## Context
 
@@ -101,3 +102,42 @@ Infrastructure investment now pays off once prompts grow.
 - **Expand wizard prompts now to activate caching** — would be prompt
   engineering work outside the cost-defense scope. Deferred to Phase B
   when template prompts naturally cross the threshold.
+
+## Amendment (2026-12-24): the spend guard
+
+The limits above counted questions, not dollars, and counted them in KV, where
+simultaneous requests can each read the same count and all get through. The Worker now
+enforces dollar limits itself, and every limit that must hold under concurrency lives
+in D1.
+
+| Limit | Var | Default |
+|---|---|---|
+| Site spend per UTC day / month | `DAILY_SPEND_CAP_USD` / `MONTHLY_SPEND_CAP_USD` | $2 / $20 |
+| Warning level per day / month | `DAILY_SPEND_WARN_USD` / `MONTHLY_SPEND_WARN_USD` | $0.50 / $10 |
+| Spend per address and per visitor, per day | `SOURCE_DAILY_SPEND_CAP_USD` | $0.60 |
+| Site spend in a rolling 60 minutes | `BURST_SPEND_CAP_USD` | $0.75 |
+| Questions per day: site / address / visitor | `GLOBAL_MAX_PER_DAY` / `IP_MAX_PER_DAY` / `MAX_QUESTIONS_PER_DAY` | 30 / 5 / 5 |
+| Wizards per question | `MAX_WIZARDS_PER_COUNCIL` | 7 |
+| Failed Turnstile challenges per address per day | `TURNSTILE_FAILURES_PER_DAY` | 3 |
+
+- **Reserve, then settle.** One conditional `UPDATE` on `spend_ledger` admits a council
+  against every limit and reserves its worst-case cost, or changes nothing. Each LLM
+  response's `usage` is priced and moved from reserved to spent. A call whose cost
+  cannot be known is charged its full reservation.
+- **The site caps are hard; the per-source cap can be overshot** by about one council,
+  because a source is refused only once it has reached the cap.
+- **Automatic cutoff.** An address that reaches its spend cap or its Turnstile failures
+  is blocked for seven days (`blk:i:<hash>`). Passing the burst cap closes the site
+  until the next UTC midnight (`ctl:trip`).
+- **Manual cutoff.** `scripts/kill-switch.sh on` sets `ctl:kill` without a deploy. The
+  `KILL_SWITCH` var still works and needs one.
+- **Everything fails closed**, including a missing `cf-connecting-ip` header (layer 3
+  used to let it through) and an unreadable limit, which falls back to its default.
+- **Alerting.** `GET /api/health/spend` answers 503 from the warning level up.
+
+**Costs accepted.** People behind one address share its limits and its block. The
+truncated address hash is now kept on each council (`ip_hash`), not only for a day; it
+is unsalted, so it is a pseudonym and not anonymous. A Worker that dies mid-council
+leaves its reservation held until the day ends, which errs towards spending less.
+
+The provider-side monthly limit (layer 5) stays as the backstop outside this code.

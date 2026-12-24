@@ -4,9 +4,12 @@ import { convene } from "./council/orchestrator";
 import { selectRegistry } from "./council/registry-selection";
 import { WIZARD_REGISTRY } from "./personas/generated/registry";
 import { search } from "./llm/web-search";
-import { checkAndCount, checkAndCountIp } from "./middleware/rateLimit";
 import { verifyTurnstile } from "./middleware/turnstile";
-import { getDb } from "./db/client";
+import { blockIp, closedState, hashIp, isBlocked } from "./spend/controls";
+import { admitCouncil, countTurnstileFailure, releaseReservation, type Admission } from "./spend/ledger";
+import { councilReserveMicroUsd, readLimits, type SpendLimits } from "./spend/limits";
+import { CouncilMeter } from "./spend/meter";
+import { getDb, type Db } from "./db/client";
 import {
   insertCouncil,
   recordWizardTurn,
@@ -28,6 +31,15 @@ export interface Env {
   GLOBAL_MAX_PER_DAY: string;
   KILL_SWITCH: string;
   IP_MAX_PER_DAY: string;
+  MAX_WIZARDS_PER_COUNCIL: string;
+  /** Dollar limits; src/spend/limits.ts holds the defaults and what each one covers. */
+  DAILY_SPEND_CAP_USD: string;
+  MONTHLY_SPEND_CAP_USD: string;
+  DAILY_SPEND_WARN_USD: string;
+  MONTHLY_SPEND_WARN_USD: string;
+  SOURCE_DAILY_SPEND_CAP_USD: string;
+  BURST_SPEND_CAP_USD: string;
+  TURNSTILE_FAILURES_PER_DAY: string;
   TURNSTILE_SITE_KEY: string;
   TURNSTILE_SECRET: string;
   SEARCH_URL: string;
@@ -43,75 +55,72 @@ const app = new Hono<{ Bindings: Env }>();
 registerHealthRoutes(app);
 
 // Pull the woo_vid value out of a Cookie header that may contain other cookies,
-// e.g. "a=b; woo_vid=...; c=d".
-function readVisitorId(cookieHeader: string | undefined | null): string | null {
-  if (!cookieHeader) return null;
-  const m = cookieHeader.match(/(?:^|;\s*)woo_vid=([^;]+)/);
-  return m ? decodeURIComponent(m[1]) : null;
+// e.g. "a=b; woo_vid=...; c=d". Only the shape we mint counts, so that a made-up
+// value cannot become an arbitrarily long ledger key.
+function readVisitorId(cookieHeader: string | undefined): string | null {
+  return cookieHeader?.match(/(?:^|;\s*)woo_vid=([0-9a-f-]{36})(?:;|$)/)?.[1] ?? null;
 }
 
-const RATE_LIMIT_MESSAGES: Record<string, string> = {
-  killswitch: "The Guild has closed its doors for now.",
-  global: "The Guild is overwhelmed today; return tomorrow.",
-  visitor: "You have asked the Guild enough for one day. Return tomorrow.",
-  ip: "This dwelling has consulted the Guild enough today.",
+const REFUSALS = {
+  killed: "The Guild has closed its doors for now.",
+  tripped: "The Guild has closed its doors for today; return tomorrow.",
+  "no-address": "The Guild cannot tell where you are calling from.",
+  blocked: "The Guild no longer answers this dwelling.",
   turnstile: "The Guild requires proof you are not a ghost.",
-};
+  global: "The Guild is overwhelmed today; return tomorrow.",
+  spend: "The Guild has spent all its candles for now; return tomorrow.",
+  visitor: "You have asked the Guild enough for one day. Return tomorrow.",
+  "visitor-spend": "You have asked the Guild enough for one day. Return tomorrow.",
+  ip: "This dwelling has consulted the Guild enough today.",
+  "ip-spend": "This dwelling has consulted the Guild enough today.",
+} as const;
 
 // ---------------------------------------------------------------------------
-// Gate helper for POST /api/council.
-// Runs Turnstile verify → IP cap → visitor cookie + visitor/global rate-limit.
-// Returns { ok: true, visitorId, setCookie? } or { ok: false, response }.
+// Gate helper for POST /api/council, cheapest check first: site closed → address
+// known and not blocked → Turnstile → the ledger, which admits the council against
+// every count and dollar limit in one step (src/spend/ledger.ts).
+// Every gate fails closed: an error here ends the request before any LLM call.
 // ---------------------------------------------------------------------------
-type GateOk = { ok: true; visitorId: string; setCookie?: string };
+type GateOk = { ok: true; visitorId: string; setCookie?: string; admission: Admission };
 type GateFail = { ok: false; response: Response };
-type GateResult = GateOk | GateFail;
 
 async function runGates(
   c: Context<{ Bindings: Env }>,
+  db: Db,
+  limits: SpendLimits,
+  wizardCount: number,
   cfTurnstileToken: string | undefined,
-  clientIp: string | undefined,
-): Promise<GateResult> {
-  // Turnstile gate — first, because it's free for us and rejects the cheapest-
-  // to-detect attacks before we spend any KV reads or LLM calls. Fail-closed:
-  // any error during verification → 429.
-  const turnstileOk = await verifyTurnstile({
+): Promise<GateOk | GateFail> {
+  const refuse = (reason: keyof typeof REFUSALS, setCookie?: string): GateFail => {
+    const headers = new Headers({ "content-type": "application/json; charset=utf-8" });
+    if (setCookie) headers.set("set-cookie", setCookie);
+    return { ok: false, response: new Response(JSON.stringify({ error: REFUSALS[reason] }), { status: 429, headers }) };
+  };
+
+  const closed = await closedState(c.env);
+  if (closed) return refuse(closed);
+
+  // Cloudflare always sets this header (and `wrangler dev` does too), so a request
+  // without it came some other way and none of the per-address limits could hold it.
+  const clientIp = c.req.header("cf-connecting-ip");
+  if (!clientIp) return refuse("no-address");
+  const ipHash = await hashIp(clientIp);
+  if (await isBlocked(c.env.RATE_LIMIT, ipHash)) return refuse("blocked");
+
+  const turnstile = await verifyTurnstile({
     token: cfTurnstileToken ?? "",
     secret: c.env.TURNSTILE_SECRET,
     remoteIp: clientIp,
   });
-  if (!turnstileOk) {
-    return {
-      ok: false,
-      response: new Response(JSON.stringify({ error: RATE_LIMIT_MESSAGES.turnstile }), {
-        status: 429,
-        headers: { "content-type": "application/json; charset=utf-8" },
-      }),
-    };
-  }
-
-  // IP gate — defeats the "clear cookies + curl loop" pattern that the visitor
-  // cap alone cannot. Fail-OPEN on missing header: losing cf-connecting-ip
-  // would block 100% of traffic; the visitor + global caps remain as backstops.
-  if (clientIp) {
-    const ipOk = await checkAndCountIp(
-      c.env.RATE_LIMIT,
-      clientIp,
-      parseInt(c.env.IP_MAX_PER_DAY || "10", 10),
-    );
-    if (!ipOk) {
-      return {
-        ok: false,
-        response: new Response(JSON.stringify({ error: RATE_LIMIT_MESSAGES.ip }), {
-          status: 429,
-          headers: { "content-type": "application/json; charset=utf-8" },
-        }),
-      };
+  if (turnstile !== "passed") {
+    if (turnstile === "rejected" && (await countTurnstileFailure(db, ipHash)) >= limits.turnstileFailuresPerDay) {
+      await blockIp(c.env.RATE_LIMIT, ipHash, "turnstile");
     }
+    return refuse("turnstile");
   }
 
   // Identify the visitor by the woo_vid cookie; mint a fresh one when absent so
-  // the per-visitor cap can track a person across requests.
+  // the per-visitor limits can track a person across requests.
   let visitorId = readVisitorId(c.req.header("cookie"));
   let setCookie: string | undefined;
   if (!visitorId) {
@@ -119,25 +128,14 @@ async function runGates(
     setCookie = `woo_vid=${visitorId}; Path=/; Max-Age=31536000; SameSite=Lax; Secure; HttpOnly`;
   }
 
-  const limit = await checkAndCount(c.env.RATE_LIMIT, visitorId, {
-    perVisitorPerDay: parseInt(c.env.MAX_QUESTIONS_PER_DAY || "5", 10),
-    globalPerDay: parseInt(c.env.GLOBAL_MAX_PER_DAY || "200", 10),
-    killSwitch: c.env.KILL_SWITCH || "off",
+  const admission = await admitCouncil(db, {
+    ipHash,
+    visitorId,
+    reserveMicroUsd: councilReserveMicroUsd(wizardCount),
+    limits,
   });
-  if (!limit.allowed) {
-    const reason = limit.reason ?? "visitor";
-    const headers = new Headers({ "content-type": "application/json; charset=utf-8" });
-    if (setCookie) headers.set("set-cookie", setCookie);
-    return {
-      ok: false,
-      response: new Response(
-        JSON.stringify({ error: RATE_LIMIT_MESSAGES[reason] ?? RATE_LIMIT_MESSAGES.visitor }),
-        { status: 429, headers },
-      ),
-    };
-  }
-
-  return { ok: true, visitorId, setCookie };
+  if (typeof admission === "string") return refuse(admission, setCookie);
+  return { ok: true, visitorId, setCookie, admission };
 }
 
 // The question cap is declared once, as CouncilRequest.question's maxLength.
@@ -155,58 +153,87 @@ app.post("/api/council", async (c) => {
     return c.json({ error: `Brevity, mortal. Keep it under ${MAX_QUESTION_CHARS} characters.` }, 400);
   }
 
-  const clientIp = c.req.header("cf-connecting-ip") ?? undefined;
-  const gate = await runGates(c, body.cfTurnstileToken, clientIp);
+  const limits = readLimits(c.env);
+  const registry = selectRegistry(WIZARD_REGISTRY, wizardIds);
+  if (registry.length > limits.wizardsPerCouncil) {
+    return c.json({ error: `The council table seats ${limits.wizardsPerCouncil} wizards at most. Send some home.` }, 400);
+  }
+
+  const db = getDb(c.env);
+  const gate = await runGates(c, db, limits, registry.length, body.cfTurnstileToken);
   if (!gate.ok) return gate.response;
-  const { visitorId, setCookie } = gate;
+  const { visitorId, setCookie, admission } = gate;
 
   const apiKey = c.env.ANTHROPIC_API_KEY;
 
-  const db = getDb(c.env);
-  const slug = await insertCouncil(db, { visitorId, question });
+  let slug: string;
+  try {
+    slug = await insertCouncil(db, { visitorId, question, ipHash: admission.ipHash });
+  } catch (err) {
+    await releaseReservation(db, admission, admission.reservedMicroUsd);
+    throw err;
+  }
+  const budget = new CouncilMeter(c.env, db, slug, admission, limits);
 
   const encoder = new TextEncoder();
-  const stream = new ReadableStream({
-    async start(controller) {
-      // Every frame on the wire is a generated CouncilFrame (metaobjects/sse-frames/).
-      const send = (frame: CouncilFrame) => controller.enqueue(encoder.encode(encodeCouncilFrame(frame)));
-      send({ event: COUNCIL_EVENTS.council, data: { id: slug } });
-      try {
-        const searchClient = (q: string) => search({
-          query: q,
-          searchUrl: c.env.SEARCH_URL,
-          cfAccessClientId: c.env.CF_ACCESS_CLIENT_ID,
-          cfAccessClientSecret: c.env.CF_ACCESS_CLIENT_SECRET,
-          searchApiToken: c.env.SEARCH_API_TOKEN,
-        });
-        let ordinal = 0;
-        const registry = selectRegistry(WIZARD_REGISTRY, wizardIds);
-        for await (const frame of convene({ question, apiKey, search: searchClient, registry })) {
-          // Persist first, then forward the same frame to the client.
-          if (frame.event === COUNCIL_EVENTS.wizard) {
-            await recordWizardTurn(db, slug, { ordinal: ++ordinal, ...frame.data });
-          } else if (frame.event === COUNCIL_EVENTS.error) {
-            await recordErrorTurn(db, slug, { ordinal: ++ordinal, ...frame.data });
-          } else {
-            await finalizeCouncil(db, slug, frame.data.verdict);
-          }
-          send(frame);
+  let clientGone = false;
+  const run = async (controller: ReadableStreamDefaultController<Uint8Array>) => {
+    // Every frame on the wire is a generated CouncilFrame (metaobjects/sse-frames/).
+    const send = (frame: CouncilFrame) => {
+      if (!clientGone) controller.enqueue(encoder.encode(encodeCouncilFrame(frame)));
+    };
+    send({ event: COUNCIL_EVENTS.council, data: { id: slug } });
+    try {
+      const searchClient = (q: string) => search({
+        query: q,
+        searchUrl: c.env.SEARCH_URL,
+        cfAccessClientId: c.env.CF_ACCESS_CLIENT_ID,
+        cfAccessClientSecret: c.env.CF_ACCESS_CLIENT_SECRET,
+        searchApiToken: c.env.SEARCH_API_TOKEN,
+      });
+      let ordinal = 0;
+      for await (const frame of convene({ question, apiKey, search: searchClient, registry, budget })) {
+        // Persist first, then forward the same frame to the client.
+        if (frame.event === COUNCIL_EVENTS.wizard) {
+          await recordWizardTurn(db, slug, { ordinal: ++ordinal, ...frame.data });
+        } else if (frame.event === COUNCIL_EVENTS.error) {
+          await recordErrorTurn(db, slug, { ordinal: ++ordinal, ...frame.data });
+        } else {
+          await finalizeCouncil(db, slug, frame.data.verdict);
         }
-      } catch (err) {
-        console.error("[council] stream error", err);
-        await setCouncilError(db, slug);
-        // ErrorFramePayload requires wizardId/wizardName/reason — the catastrophic
-        // stream-level failure path uses sentinel values so the wire shape stays
-        // consistent with per-wizard errors and the React reducer doesn't need a
-        // separate code path.
-        send({
-          event: COUNCIL_EVENTS.error,
-          data: { wizardId: "_stream", wizardName: "The Guild", reason: "The tower went dark unexpectedly." },
-        });
-      } finally {
-        send({ event: COUNCIL_EVENTS.done, data: { ok: true } });
-        controller.close();
+        send(frame);
+        // Nobody is listening any more: stop paying for answers.
+        if (clientGone) {
+          await setCouncilError(db, slug);
+          break;
+        }
       }
+    } catch (err) {
+      console.error("[council] stream error", err);
+      await setCouncilError(db, slug);
+      // ErrorFramePayload requires wizardId/wizardName/reason — the catastrophic
+      // stream-level failure path uses sentinel values so the wire shape stays
+      // consistent with per-wizard errors and the React reducer doesn't need a
+      // separate code path.
+      send({
+        event: COUNCIL_EVENTS.error,
+        data: { wizardId: "_stream", wizardName: "The Guild", reason: "The tower went dark unexpectedly." },
+      });
+    } finally {
+      // If this fails the reservation stays held until the day ends, which errs
+      // on the side of spending less.
+      await budget.close().catch((err: unknown) => console.error("[spend] could not release a reservation", err));
+      send({ event: COUNCIL_EVENTS.done, data: { ok: true } });
+      if (!clientGone) controller.close();
+    }
+  };
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      // waitUntil lets a council whose visitor left finish its current call and settle.
+      c.executionCtx.waitUntil(run(controller));
+    },
+    cancel() {
+      clientGone = true;
     },
   });
 

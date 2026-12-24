@@ -18,6 +18,8 @@ const { councils, councilTurns } = schema;
 export interface InsertCouncilArgs {
   visitorId: string;
   question: string;
+  /** Truncated hash of the asker's address (src/spend/controls.ts). */
+  ipHash?: string;
   /** test hook only: forces the first attempt's slug to be a known value. */
   forcedFirstSlug?: string;
 }
@@ -32,6 +34,7 @@ export async function insertCouncil(db: Db, args: InsertCouncilArgs): Promise<st
         id: slug,
         visitorId: args.visitorId,
         question: args.question,
+        ipHash: args.ipHash,
         status: CouncilStatusEnum.enum.pending,
         createdAt: now,
       });

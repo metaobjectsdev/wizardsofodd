@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, fireEvent } from "@testing-library/react";
 import { MeetTheGuild } from "../../src/web/components/MeetTheGuild";
+import { DEFAULT_MAX_WIZARDS_PER_COUNCIL as MAX } from "../../src/config/council-limits";
 import { WIZARDS } from "../../src/personas/generated/wizards";
 
 const allIds = new Set(WIZARDS.map((w) => w.id));
@@ -41,5 +42,12 @@ describe("MeetTheGuild (interactive)", () => {
     const { container, getByText } = render(<MeetTheGuild enabledIds={twoOn} onToggle={vi.fn()} />);
     expect(container.textContent).toContain(WIZARDS[0].techniqueBlurb);
     expect(getByText(`2 of ${WIZARDS.length} wizards will answer`)).toBeTruthy();
+  });
+
+  it("says so when the table is full", () => {
+    const full = new Set(WIZARDS.slice(0, MAX).map((w) => w.id));
+    const { container } = render(<MeetTheGuild enabledIds={full} onToggle={vi.fn()} />);
+    expect(container.querySelector(".guild-count")?.textContent).toMatch(/table is full/);
+    expect(container.querySelectorAll('button[aria-disabled="true"]')).toHaveLength(WIZARDS.length - MAX);
   });
 });

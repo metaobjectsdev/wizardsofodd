@@ -2,6 +2,7 @@ import { SELF, env } from "cloudflare:test";
 import { describe, it, expect, afterEach, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import { getDb, schema } from "../src/db/client";
+import { hashIp } from "../src/spend/controls";
 
 // vitest-pool-workers 0.16 removed the `fetchMock` export. The canonical
 // replacement (per CF's own fixtures/vitest-pool-workers-examples/request-mocking)
@@ -47,7 +48,7 @@ function mockAnthropic(text: string) {
       const content = toolName
         ? [{ type: "tool_use", name: toolName, input: payload }]
         : [{ type: "text", text }];
-      return new Response(JSON.stringify({ content }), {
+      return new Response(JSON.stringify({ content, usage: { input_tokens: 1000, output_tokens: 200 } }), {
         status: 200,
         headers: { "content-type": "application/json" },
       });
@@ -56,6 +57,13 @@ function mockAnthropic(text: string) {
     return new Response(`unmocked fetch to ${url}`, { status: 500 });
   });
 }
+
+// The gate refuses a request with no cf-connecting-ip and caps each address, so every
+// request here comes from its own address unless a test says otherwise.
+let nextHost = 0;
+const freshIp = () => `198.51.100.${++nextHost}`;
+
+const today = () => new Date().toISOString().slice(0, 10);
 
 async function readAll(res: Response): Promise<string> {
   const reader = res.body!.getReader();
@@ -74,7 +82,7 @@ describe("POST /api/council", () => {
     mockAnthropic("a take");
     const res = await SELF.fetch("https://wizardsofodd.com/api/council", {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", "cf-connecting-ip": freshIp() },
       body: JSON.stringify({ question: "should I rewrite it?", cfTurnstileToken: "test-token" }),
     });
     expect(res.status).toBe(200);
@@ -93,7 +101,7 @@ describe("POST /api/council", () => {
   it("rejects an empty question with 400", async () => {
     const res = await SELF.fetch("https://wizardsofodd.com/api/council", {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", "cf-connecting-ip": freshIp() },
       body: JSON.stringify({ question: "   " }),
     });
     expect(res.status).toBe(400);
@@ -102,7 +110,7 @@ describe("POST /api/council", () => {
   it("rejects a question over 600 characters with 400", async () => {
     const res = await SELF.fetch("https://wizardsofodd.com/api/council", {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", "cf-connecting-ip": freshIp() },
       body: JSON.stringify({ question: "x".repeat(601) }),
     });
     expect(res.status).toBe(400);
@@ -113,19 +121,18 @@ describe("POST /api/council", () => {
     // No Turnstile token, so the request stops at the gate (429) — past the 400 length check.
     const res = await SELF.fetch("https://wizardsofodd.com/api/council", {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", "cf-connecting-ip": freshIp() },
       body: JSON.stringify({ question: "x".repeat(600) }),
     });
     expect(res.status).toBe(429);
   });
 
   it("returns 429 once the per-visitor daily limit is exhausted", async () => {
-    const day = new Date().toISOString().slice(0, 10);
     const vid = "11111111-1111-1111-1111-111111111111";
-    await env.RATE_LIMIT.put(`rl:v:${day}:${vid}`, "5");
+    await getDb(env).insert(schema.spendLedgers).values({ day: today(), scope: `v:${vid}`, councils: 5 });
     const res = await SELF.fetch("https://wizardsofodd.com/api/council", {
       method: "POST",
-      headers: { "content-type": "application/json", cookie: `woo_vid=${vid}` },
+      headers: { "content-type": "application/json", "cf-connecting-ip": freshIp(), cookie: `woo_vid=${vid}` },
       body: JSON.stringify({ question: "one more?", cfTurnstileToken: "test-token" }),
     });
     expect(res.status).toBe(429);
@@ -135,7 +142,7 @@ describe("POST /api/council", () => {
     mockAnthropic("a take");
     const res = await SELF.fetch("https://wizardsofodd.com/api/council", {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", "cf-connecting-ip": freshIp() },
       body: JSON.stringify({ question: "first visit?", cfTurnstileToken: "test-token" }),
     });
     expect(res.status).toBe(200);
@@ -148,7 +155,7 @@ describe("POST /api/council", () => {
     mockAnthropic("a take");
     const first = await SELF.fetch("https://wizardsofodd.com/api/council", {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", "cf-connecting-ip": freshIp() },
       body: JSON.stringify({ question: "first?", cfTurnstileToken: "test-token" }),
     });
     await readAll(first);
@@ -156,13 +163,12 @@ describe("POST /api/council", () => {
     const vid = cookie.match(/woo_vid=([^;]+)/)![1];
 
     // Seed this visitor's counter to one below the default cap of 5.
-    const day = new Date().toISOString().slice(0, 10);
-    await env.RATE_LIMIT.put(`rl:v:${day}:${vid}`, "4");
+    await getDb(env).update(schema.spendLedgers).set({ councils: 4 }).where(eq(schema.spendLedgers.scope, `v:${vid}`));
 
     // The 5th request (same cookie) is allowed and streams.
     const second = await SELF.fetch("https://wizardsofodd.com/api/council", {
       method: "POST",
-      headers: { "content-type": "application/json", cookie },
+      headers: { "content-type": "application/json", "cf-connecting-ip": freshIp(), cookie },
       body: JSON.stringify({ question: "second?", cfTurnstileToken: "test-token" }),
     });
     await readAll(second);
@@ -171,7 +177,7 @@ describe("POST /api/council", () => {
     // The 6th (same cookie) is blocked — the cookie really is tracking the visitor.
     const third = await SELF.fetch("https://wizardsofodd.com/api/council", {
       method: "POST",
-      headers: { "content-type": "application/json", cookie },
+      headers: { "content-type": "application/json", "cf-connecting-ip": freshIp(), cookie },
       body: JSON.stringify({ question: "third?", cfTurnstileToken: "test-token" }),
     });
     expect(third.status).toBe(429);
@@ -180,7 +186,7 @@ describe("POST /api/council", () => {
   it("returns 429 with the ghost message when cfTurnstileToken is missing", async () => {
     const res = await SELF.fetch("https://wizardsofodd.com/api/council", {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", "cf-connecting-ip": freshIp() },
       body: JSON.stringify({ question: "a real question" }),
     });
     expect(res.status).toBe(429);
@@ -189,11 +195,8 @@ describe("POST /api/council", () => {
   });
 
   it("returns 429 once the per-IP daily limit is exhausted", async () => {
-    const day = new Date().toISOString().slice(0, 10);
-    // Pre-fill the IP bucket — use the same hash the middleware computes for 203.0.113.7.
-    const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("203.0.113.7"));
-    const hash = Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, "0")).join("").slice(0, 16);
-    await env.RATE_LIMIT.put(`rl:i:${day}:${hash}`, "10");
+    const scope = `i:${await hashIp("203.0.113.7")}`;
+    await getDb(env).insert(schema.spendLedgers).values({ day: today(), scope, councils: 5 });
 
     const res = await SELF.fetch("https://wizardsofodd.com/api/council", {
       method: "POST",
@@ -211,7 +214,7 @@ describe("POST /api/council wizard selection (W2)", () => {
     mockAnthropic("a take");
     const res = await SELF.fetch("https://wizardsofodd.com/api/council", {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", "cf-connecting-ip": freshIp() },
       body: JSON.stringify({ question: "test?", cfTurnstileToken: "test-token", wizardIds: ["grumbel", "pib"] }),
     });
     expect(res.status).toBe(200);
@@ -230,7 +233,7 @@ describe("POST /api/council persistence (Phase A)", () => {
     mockAnthropic("a take");
     const res = await SELF.fetch("https://wizardsofodd.com/api/council", {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", "cf-connecting-ip": freshIp() },
       body: JSON.stringify({ question: "persisted?", cfTurnstileToken: "test-token" }),
     });
     const body = await readAll(res);
@@ -245,7 +248,7 @@ describe("POST /api/council persistence (Phase A)", () => {
     mockAnthropic("a take");
     const res = await SELF.fetch("https://wizardsofodd.com/api/council", {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", "cf-connecting-ip": freshIp() },
       body: JSON.stringify({ question: "rows please", cfTurnstileToken: "test-token" }),
     });
     const body = await readAll(res);

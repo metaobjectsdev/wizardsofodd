@@ -1,0 +1,48 @@
+# SpendLedger — what the site has spent on LLM calls, per UTC day and scope.
+#
+# One row per (day, scope). The scope is "all" for the whole site, "i:<ip hash>"
+# for one source address and "v:<visitor id>" for one visitor cookie, so a council
+# is admitted against every limit by ONE conditional UPDATE (src/spend/ledger.ts):
+# D1 runs writes one at a time, so a concurrent burst cannot slip past a limit.
+#
+# Money is integer micro-dollars (1 USD = 1,000,000): the unit token prices are
+# whole numbers in, and no float is ever summed.
+metadata:
+  package: wizardsofodd
+  children:
+    - object.entity:
+        name: SpendLedger
+        children:
+          - source.rdb:
+              table: spend_ledger
+          - field.string:
+              name: day              # UTC, YYYY-MM-DD
+              maxLength: 10
+              required: true
+          - field.string:
+              name: scope
+              maxLength: 66          # "v:" + a 64-char visitor id
+              required: true
+          # Councils admitted (the daily count ceilings).
+          - field.int:
+              name: councils
+              required: true
+              default: 0
+          # Settled cost of finished LLM calls.
+          - field.long:
+              name: spentMicroUsd
+              required: true
+              default: 0
+          # Worst-case cost still held by councils in flight.
+          - field.long:
+              name: reservedMicroUsd
+              required: true
+              default: 0
+          # Failed Turnstile challenges (counted on "i:" scopes only).
+          - field.int:
+              name: turnstileFailures
+              required: true
+              default: 0
+          - identity.primary:
+              fields: [day, scope]
+              generation: assigned
