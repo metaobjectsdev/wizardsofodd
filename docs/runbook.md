@@ -65,18 +65,47 @@ scripts/cf-deploy.sh wrangler kv key delete blk:i:<hash> --binding RATE_LIMIT --
 
 ## Live council smoke test
 
+Do **not** `curl` `POST https://wizardsofodd.com/api/council` without a real
+Cloudflare Turnstile token. Production validates `cfTurnstileToken` and fails
+closed: a tokenless request is always refused with `429` (`"The Guild requires
+proof you are not a ghost."`), never streams a council, and increments your
+address's `turnstile_failures` counter in `spend_ledger`. Three failures in a
+UTC day (`TURNSTILE_FAILURES_PER_DAY`) write `blk:i:<hash>` to `RATE_LIMIT` KV
+and block your address for seven days (see **Stop or resume spending** above to
+list or clear a block, and [ADR-0008](./adr/0008-cost-defenses.md)).
+
+Safe live checks (never increment Turnstile failures or spend tokens):
+
 ```bash
-curl -sN -X POST https://wizardsofodd.com/api/council \
+curl -sf https://wizardsofodd.com/api/health        # 200 {"ok":true,"checks":{...}} — Turnstile keys, bundle, D1, KV
+curl -sf https://wizardsofodd.com/api/health/spend  # 200 {"state":"ok"}; 503 on warn|capped|killed|tripped
+curl -sf https://wizardsofodd.com/version.json      # {"commit":"<full sha>","builtAt":"<UTC time>"}
+```
+
+To smoke-test an actual live council end-to-end (for example, after rotating
+`ANTHROPIC_API_KEY` or search credentials), open https://wizardsofodd.com in a
+browser, let the Turnstile widget solve, and ask a question (e.g. `"What was
+the South Sea Bubble?"`). Look for:
+- All selected wizards reply (5 by default); Lorekeeper cites real URLs when
+  search is configured and reachable, or notes his library is unreachable.
+- A Verdict of the Guild card renders with stance, confidence, and evidence
+  quality.
+- The share link (`/c/<slug>`) loads the saved council.
+
+To inspect the raw SSE stream from `curl`, test against local `npm run dev`
+instead of production: put `TURNSTILE_SECRET = "TEST_BYPASS_TURNSTILE"` in
+`.dev.vars` and include a non-empty `cfTurnstileToken` (a missing token is
+still rejected even in bypass mode):
+
+```bash
+curl -sN -X POST http://127.0.0.1:8787/api/council \
   -H 'content-type: application/json' \
-  -d '{"question":"What was the South Sea Bubble?"}' \
+  -d '{"question":"What was the South Sea Bubble?","cfTurnstileToken":"dev"}' \
   | grep -E '^(event|data):' | head -30
 ```
 
-Look for: 5 `event: wizard` frames, 1 `event: verdict` with the 4-point
-structure ending in `High confidence: ...` / `Open question: ...`, then
-`event: done`. Lorekeeper's reply should contain real URLs (Wikipedia /
-StackOverflow / etc.) when SearXNG is up; otherwise his prompt lampshades
-the unreachable library.
+Look for: `event: council`, 5 `event: wizard` frames, 1 `event: verdict`, and
+`event: done`.
 
 ## Local dev
 
