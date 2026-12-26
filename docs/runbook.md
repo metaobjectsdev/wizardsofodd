@@ -266,8 +266,8 @@ schema production does not have yet.
 - **`compatibility_date` is `2024-12-30`** intentionally (matches the Workers
   runtime version the test pool bundles). Don't bump it past whatever the
   installed `@cloudflare/vitest-pool-workers` supports or tests will warn-spam.
-- **`wrangler.jsonc`'s `run_worker_first: ["/api/*"]`** is what lets `/api/*`
-  paths reach the Worker through the SPA fallback. If `/api/health` ever starts
+- **`wrangler.jsonc`'s `run_worker_first: ["/api/*", "/c/*", "/version.json"]`** is what lets
+  those paths reach the Worker through the SPA fallback. If `/api/health` or `/version.json` ever starts
   returning the homepage HTML, that's the first thing to check.
 - **ComfyUI cold start sometimes hits `BrokenPipeError`** on the first
   generation. Always start with `--lowvram`; if it errors anyway, restart it.
