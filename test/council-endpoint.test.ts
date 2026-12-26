@@ -105,6 +105,26 @@ describe("POST /api/council", () => {
       body: JSON.stringify({ question: "   " }),
     });
     expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: "Pose a question to the Guild." });
+  });
+
+  it.each([
+    ["number", { question: 42 }],
+    ["boolean true", { question: true }],
+    ["boolean false", { question: false }],
+    ["array", { question: ["should I?"] }],
+    ["object", { question: { text: "should I?" } }],
+    ["null", { question: null }],
+    ["missing", {}],
+    ["null JSON body", null],
+  ])("rejects a non-string or missing question (%s) with 400", async (_label, payload) => {
+    const res = await SELF.fetch("https://wizardsofodd.com/api/council", {
+      method: "POST",
+      headers: { "content-type": "application/json", "cf-connecting-ip": freshIp() },
+      body: JSON.stringify(payload),
+    });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: "Pose a question to the Guild." });
   });
 
   it("rejects a question over 600 characters with 400", async () => {
@@ -188,6 +208,17 @@ describe("POST /api/council", () => {
       method: "POST",
       headers: { "content-type": "application/json", "cf-connecting-ip": freshIp() },
       body: JSON.stringify({ question: "a real question" }),
+    });
+    expect(res.status).toBe(429);
+    const body = await res.json() as { error: string };
+    expect(body.error).toMatch(/ghost/i);
+  });
+
+  it("returns 429 with the ghost message when cfTurnstileToken is not a string", async () => {
+    const res = await SELF.fetch("https://wizardsofodd.com/api/council", {
+      method: "POST",
+      headers: { "content-type": "application/json", "cf-connecting-ip": freshIp() },
+      body: JSON.stringify({ question: "a real question", cfTurnstileToken: 12345 }),
     });
     expect(res.status).toBe(429);
     const body = await res.json() as { error: string };

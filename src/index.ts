@@ -145,11 +145,16 @@ const MAX_QUESTION_CHARS = CouncilRequestInsertSchema.shape.question.maxLength;
 if (MAX_QUESTION_CHARS === null) throw new Error("CouncilRequest.question must declare a maxLength");
 
 app.post("/api/council", async (c) => {
-  const body = await c.req.json<Partial<CouncilRequest>>().catch((): Partial<CouncilRequest> => ({}));
-  const question = (body.question ?? "").trim();
+  const rawBody: unknown = await c.req.json().catch(() => null);
+  const body: Partial<Record<keyof CouncilRequest, unknown>> =
+    typeof rawBody === "object" && rawBody !== null && !Array.isArray(rawBody)
+      ? (rawBody as Partial<Record<keyof CouncilRequest, unknown>>)
+      : {};
+  const question = typeof body.question === "string" ? body.question.trim() : "";
   const wizardIds = Array.isArray(body.wizardIds)
     ? body.wizardIds.filter((x): x is string => typeof x === "string")
     : undefined;
+  const cfTurnstileToken = typeof body.cfTurnstileToken === "string" ? body.cfTurnstileToken : undefined;
   if (!question) return c.json({ error: "Pose a question to the Guild." }, 400);
   if (question.length > MAX_QUESTION_CHARS) {
     return c.json({ error: `Brevity, mortal. Keep it under ${MAX_QUESTION_CHARS} characters.` }, 400);
@@ -162,7 +167,7 @@ app.post("/api/council", async (c) => {
   }
 
   const db = getDb(c.env);
-  const gate = await runGates(c, db, limits, registry.length, body.cfTurnstileToken);
+  const gate = await runGates(c, db, limits, registry.length, cfTurnstileToken);
   if (!gate.ok) return gate.response;
   const { visitorId, setCookie, admission } = gate;
 
