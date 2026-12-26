@@ -22,13 +22,14 @@ A single Cloudflare Worker handles everything:
         │   │ • SPA bundle    │    │  POST /api/council  (SSE)│    │
         │   │ • styles.css    │    │  GET  /c/:slug  (SSR)    │    │
         │   │ • portraits/    │    │  GET  /c/:slug.json      │    │
+        │   │                 │    │  GET  /version.json      │    │
         │   └─────────────────┘    └──────────────────────────┘    │
         │           ▲                          │                   │
         │           │                          ▼                   │
         │   ┌─ run_worker_first ──────────────────────────────┐    │
-        │   │  Routes /api/* and /c/* to the Worker first;    │    │
-        │   │  everything else served as static; unknown      │    │
-        │   │  paths fall back to index.html (SPA mode).      │    │
+        │   │  Routes /api/*, /c/* and /version.json          │    │
+        │   │  to the Worker first; everything else is        │    │
+        │   │  static; unknown paths fall back to index.html. │    │
         │   └────────────────────────────────────────────────┘    │
         │                                                          │
         │     Bindings:                                            │
@@ -113,7 +114,7 @@ the council's public `SharedCouncil` view (no visitor id) and each turn's public
 `SharedTurn` view (no council id, ordinal or round). Every declared field is
 always present, a NULL column as `null`.
 
-## Request flow: GET /, GET /api/health and GET /api/health/spend
+## Request flow: GET /, GET /api/health, GET /api/health/spend and GET /version.json
 
 `/` serves the Vite-built SPA shell from static assets. `GET /api/health` is a
 readiness probe for an external monitor (`src/handlers/health.ts`): no LLM call and
@@ -125,6 +126,10 @@ D1 and KV answer. It returns 200 with
 
 `GET /api/health/spend` is the spend monitor's probe: `200 {"state":"ok"}`, or 503 with
 `warn`, `capped`, `killed` or `tripped`. It never states an amount.
+
+`GET /version.json` serves the build stamp that `vite build` writes to `public/version.json`
+(`src/handlers/version.ts`, `src/config/version-file.ts`). It is answered by the Worker, not by
+static assets, so it can send `Cache-Control: no-store`.
 
 ## Frontend (src/web/)
 

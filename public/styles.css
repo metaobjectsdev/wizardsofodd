@@ -696,3 +696,24 @@ button.guild-member-off .title, button.guild-member-off .technique { color: var(
 .followup-targets label { display: inline-flex; align-items: center; gap: 0.3rem; }
 .followup-form .select-all { background: none; border: 1px solid var(--accent); color: var(--accent-warm); border-radius: 8px; padding: 0.15rem 0.5rem; cursor: pointer; font: inherit; font-size: 0.85rem; }
 .followup-form textarea { width: 100%; box-sizing: border-box; }
+
+/* ───── footer ───── */
+/* The quietest corner of the page: dim small type, a hairline rule, and the two
+   things the footer carries — the privacy note (a native details disclosure, so
+   it opens with the keyboard) and the MetaObjects credit (a plain anchor). */
+.site-footer {
+  max-width: 760px; margin: 0 auto; padding: 1.25rem 1.25rem 2.5rem;
+  border-top: 1px dashed var(--rule);
+  text-align: center; font-size: var(--text-s); color: var(--ink-dim);
+}
+.site-footer .privacy-note { margin: 0; }
+.site-footer .privacy-note summary {
+  display: inline-block; padding: .5rem; cursor: pointer; color: var(--ink-soft);
+}
+.site-footer .privacy-note summary:hover { color: var(--accent-warm); }
+.site-footer .privacy-note p {
+  max-width: 44rem; margin: .4rem auto; text-align: left; line-height: 1.45;
+}
+.site-footer .colophon { margin: 0; }
+.site-footer .colophon a { display: inline-block; padding: .5rem; }
+@media (max-width: 720px) { .site-footer { padding: 1rem .9rem 2rem; } }

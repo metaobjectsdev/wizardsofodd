@@ -32,6 +32,7 @@ Production deploys are direct from `main`. Smoke-check:
 
 ```bash
 curl -s https://wizardsofodd.com/api/health   # 200 {"ok":true,"checks":{...}}; 503 names the failing check
+curl -s https://wizardsofodd.com/version.json  # {"commit":"<full sha>","builtAt":"<UTC time>"} — the commit the live build was made from
 ```
 
 ## Stop or resume spending
@@ -265,8 +266,8 @@ schema production does not have yet.
 - **`compatibility_date` is `2024-12-30`** intentionally (matches the Workers
   runtime version the test pool bundles). Don't bump it past whatever the
   installed `@cloudflare/vitest-pool-workers` supports or tests will warn-spam.
-- **`wrangler.jsonc`'s `run_worker_first: ["/api/*"]`** is what lets `/api/*`
-  paths reach the Worker through the SPA fallback. If `/api/health` ever starts
+- **`wrangler.jsonc`'s `run_worker_first: ["/api/*", "/c/*", "/version.json"]`** is what lets
+  those paths reach the Worker through the SPA fallback. If `/api/health` or `/version.json` ever starts
   returning the homepage HTML, that's the first thing to check.
 - **ComfyUI cold start sometimes hits `BrokenPipeError`** on the first
   generation. Always start with `--lowvram`; if it errors anyway, restart it.
@@ -337,6 +338,9 @@ before deploying — bypassing them ships the site open to abuse.
 ```bash
 # Healthcheck
 curl -s https://wizardsofodd.com/api/health   # 200 {"ok":true,"checks":{...}}; 503 names the failing check
+
+# The live build names its commit (served no-store, so it is never a stale cache)
+curl -s https://wizardsofodd.com/version.json  # {"commit":"<full sha>","builtAt":"<UTC time>"}; compare with the deployed commit
 
 # Missing-token → 429. Run it once: three failures in a day block your address for a week
 curl -s -X POST https://wizardsofodd.com/api/council \
