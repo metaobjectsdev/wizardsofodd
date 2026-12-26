@@ -19,6 +19,7 @@ import {
 } from "./db/queries";
 import { registerShareRoutes } from "./handlers/share";
 import { registerHealthRoutes } from "./handlers/health";
+import { registerVersionRoutes } from "./handlers/version";
 import { COUNCIL_EVENTS, encodeCouncilFrame, type CouncilFrame } from "./web/generated/council-frames";
 import { CouncilRequestInsertSchema, type CouncilRequest } from "./db/generated/CouncilRequest";
 
@@ -53,6 +54,7 @@ export interface Env {
 const app = new Hono<{ Bindings: Env }>();
 
 registerHealthRoutes(app);
+registerVersionRoutes(app);
 
 // Pull the woo_vid value out of a Cookie header that may contain other cookies,
 // e.g. "a=b; woo_vid=...; c=d". Only the shape we mint counts, so that a made-up

@@ -32,4 +32,13 @@ describe("HomePage smoke", () => {
     container.querySelectorAll("button.guild-member").forEach((b) => fireEvent.click(b));
     expect((getByRole("button", { name: /ask the guild/i }) as HTMLButtonElement).disabled).toBe(true);
   });
+
+  it("renders the footer with the MetaObjects credit and the privacy note", () => {
+    const { container, getByRole } = render(<HomePage turnstileSiteKey="x" />);
+    const footer = container.querySelector("footer.site-footer");
+    expect(footer).not.toBeNull();
+    expect(footer?.querySelector("a[href='https://metaobjects.dev']")).not.toBeNull();
+    expect(getByRole("link", { name: /built with metaobjects/i })).not.toBeNull();
+    expect(footer?.querySelector(".privacy-note summary")).not.toBeNull();
+  });
 });

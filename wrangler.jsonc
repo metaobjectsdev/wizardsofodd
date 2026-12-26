@@ -7,7 +7,7 @@
     "directory": "./public",
     "binding": "ASSETS",
     "not_found_handling": "single-page-application",
-    "run_worker_first": ["/api/*", "/c/*"]
+    "run_worker_first": ["/api/*", "/c/*", "/version.json"]
   },
   "vars": {
     "MAX_QUESTIONS_PER_DAY": "5",

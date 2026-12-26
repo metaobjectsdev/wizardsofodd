@@ -1,8 +1,9 @@
 import { fileURLToPath } from "node:url";
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import { experimental_readRawConfig } from "wrangler";
 import { requireProductionSiteKey } from "./src/config/turnstile-keys";
+import { resolveCommit, versionFile, writeVersionFile } from "./src/config/version-file";
 
 // public/styles.css is the single hand-curated stylesheet, served as a static
 // asset (and linked directly by the SSR share pages in src/render/share-html.ts).
@@ -26,13 +27,27 @@ import { requireProductionSiteKey } from "./src/config/turnstile-keys";
 // Cloudflare test key, because a test key in production makes every
 // council request fail Turnstile verification.
 
+// Every production build stamps public/version.json with the commit it was built
+// from (SITE_COMMIT, else `git rev-parse HEAD`); the Worker serves it with
+// `Cache-Control: no-store` (src/handlers/version.ts) so the live site can always
+// name its version. A throw here fails `vite build` with a plain message.
+function versionFilePlugin(): Plugin {
+  return {
+    name: "wizardsofodd-version-file",
+    closeBundle() {
+      const outDir = fileURLToPath(new URL("./public", import.meta.url));
+      writeVersionFile(outDir, versionFile(resolveCommit(), new Date().toISOString()));
+    },
+  };
+}
+
 export default defineConfig(({ command }) => {
   const wranglerConfig = fileURLToPath(new URL("./wrangler.jsonc", import.meta.url));
   const configured = experimental_readRawConfig({ config: wranglerConfig }).rawConfig.vars?.TURNSTILE_SITE_KEY;
   const siteKey = typeof configured === "string" ? configured : undefined;
   if (command === "build") requireProductionSiteKey(siteKey);
   return {
-    plugins: [react()],
+    plugins: [react(), versionFilePlugin()],
     define: {
       "import.meta.env.VITE_TURNSTILE_SITE_KEY": JSON.stringify(siteKey ?? ""),
     },

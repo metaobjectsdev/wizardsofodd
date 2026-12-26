@@ -32,6 +32,7 @@ Production deploys are direct from `main`. Smoke-check:
 
 ```bash
 curl -s https://wizardsofodd.com/api/health   # 200 {"ok":true,"checks":{...}}; 503 names the failing check
+curl -s https://wizardsofodd.com/version.json  # {"commit":"<full sha>","builtAt":"<UTC time>"} — the commit the live build was made from
 ```
 
 ## Stop or resume spending
@@ -337,6 +338,9 @@ before deploying — bypassing them ships the site open to abuse.
 ```bash
 # Healthcheck
 curl -s https://wizardsofodd.com/api/health   # 200 {"ok":true,"checks":{...}}; 503 names the failing check
+
+# The live build names its commit (served no-store, so it is never a stale cache)
+curl -s https://wizardsofodd.com/version.json  # {"commit":"<full sha>","builtAt":"<UTC time>"}; compare with the deployed commit
 
 # Missing-token → 429. Run it once: three failures in a day block your address for a week
 curl -s -X POST https://wizardsofodd.com/api/council \
