@@ -712,7 +712,7 @@ button.guild-member-off .title, button.guild-member-off .technique { color: var(
 }
 .site-footer .privacy-note summary:hover { color: var(--accent-warm); }
 .site-footer .privacy-note p {
-  max-width: 44rem; margin: .4rem auto .8rem; text-align: left; line-height: 1.45;
+  max-width: 44rem; margin: .4rem auto; text-align: left; line-height: 1.45;
 }
 .site-footer .colophon { margin: 0; }
 .site-footer .colophon a { display: inline-block; padding: .5rem; }

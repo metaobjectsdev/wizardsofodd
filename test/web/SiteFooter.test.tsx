@@ -29,13 +29,17 @@ describe("SiteFooter", () => {
 
   it("says what the site stores and sends, without over-promising", () => {
     const { container } = render(<SiteFooter />);
-    const note = container.querySelector(".privacy-note p")?.textContent ?? "";
+    const note = Array.from(container.querySelectorAll(".privacy-note p"))
+      .map((p) => p.textContent)
+      .join(" ");
     // The facts the Worker's code actually implements, in the note's own words.
     expect(note).toMatch(/question/i);
-    expect(note).toMatch(/hash/i); // the IP is kept as a one-way hash
+    expect(note).toMatch(/shortened hash/i); // the IP is kept as a hash a knowing party could test
     expect(note).toMatch(/cookie/i);
     expect(note).toMatch(/Anthropic/i);
-    expect(note).toMatch(/seven days/i); // the Turnstile block's TTL
-    expect(note).toMatch(/nothing is deleted automatically/i);
+    expect(note).toMatch(/three failed bot checks in one day/i); // the block threshold
+    expect(note).toMatch(/seven days/i); // the block's TTL
+    expect(note).toMatch(/its own page/i); // the /c/<slug> share pages
+    expect(note).toMatch(/no automatic deletion/i);
   });
 });
