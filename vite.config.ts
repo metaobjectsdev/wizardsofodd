@@ -28,7 +28,7 @@ import { resolveCommit, versionFile, writeVersionFile } from "./src/config/versi
 // council request fail Turnstile verification.
 
 // Every production build stamps public/version.json with the commit it was built
-// from (SITE_COMMIT, else `git rev-parse HEAD`); the Worker serves it with
+// from (`git rev-parse HEAD`); the Worker serves it with
 // `Cache-Control: no-store` (src/handlers/version.ts) so the live site can always
 // name its version. A throw here fails `vite build` with a plain message.
 function versionFilePlugin(): Plugin {

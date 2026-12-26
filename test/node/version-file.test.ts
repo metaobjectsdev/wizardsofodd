@@ -3,7 +3,6 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import {
-  COMMIT_ENV_VAR,
   resolveCommit,
   versionFile,
   writeVersionFile,
@@ -15,21 +14,16 @@ const SHA = "0123456789abcdef0123456789abcdef01234567";
 // Vitest project, not the Workers pool — workerd has no real filesystem.
 
 describe("resolveCommit", () => {
-  it("prefers SITE_COMMIT over git", () => {
-    expect(resolveCommit({ env: { [COMMIT_ENV_VAR]: SHA }, gitHead: () => "f".repeat(40) })).toBe(SHA);
+  it("names the HEAD of the checkout", () => {
+    expect(resolveCommit({ gitHead: () => SHA })).toBe(SHA);
   });
 
-  it("falls back to git HEAD when the env var is unset or blank", () => {
-    expect(resolveCommit({ env: {}, gitHead: () => SHA })).toBe(SHA);
-    expect(resolveCommit({ env: { [COMMIT_ENV_VAR]: "   " }, gitHead: () => SHA })).toBe(SHA);
-  });
-
-  it("fails with a plain message when neither can name a commit", () => {
+  it("fails with a plain message when git cannot name a commit", () => {
     const noGit = () => {
       throw new Error("not a git checkout");
     };
     for (const gitHead of [noGit, () => "", () => "not-a-sha"]) {
-      expect(() => resolveCommit({ env: {}, gitHead })).toThrow(new RegExp(COMMIT_ENV_VAR));
+      expect(() => resolveCommit({ gitHead })).toThrow(/git checkout that has a HEAD commit/);
     }
   });
 });
