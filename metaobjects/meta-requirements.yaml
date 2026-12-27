@@ -1,0 +1,439 @@
+# What the Wizards of Odd promises the people who use it.
+#
+# `notes` names the test that proves each promise, or says that none does. Update an
+# entry in the same commit that changes what it promises.
+metadata:
+  package: wizardsofodd
+  children:
+    - requirement.functional:
+        name: AskingTheGuild
+        title: "Asking the Guild"
+        level: 3
+        status: live
+        statement: "A visitor can put a question to the wizards of their choice"
+        counterexample: "A visitor who has a question and no way to put it to the wizards"
+        children:
+          - requirement.functional:
+              name: NoAccount
+              title: "No account needed"
+              level: 4
+              status: live
+              statement: "Anyone can ask a question without an account or a login"
+              counterexample: "A visitor who is asked to sign up or log in before the Guild answers"
+              description: "The bot check and the daily limits still apply."
+              implementedBy: ["wizardsofodd::CouncilRequest"]
+              notes: "Proven by test/council-endpoint.test.ts 'streams SSE events: 5 wizards + a verdict'; test/council-endpoint.test.ts 'issues a woo_vid cookie on a successful streamed response'."
+          - requirement.functional:
+              name: QuestionLength
+              title: "Question length"
+              level: 5
+              status: live
+              statement: "A question has 1 to 600 characters, and the site says plainly what is wrong with any other"
+              counterexample: "An empty question, or one of 601 characters, that reaches the wizards"
+              implementedBy: ["wizardsofodd::CouncilRequest.question"]
+              notes: "Proven by test/council-endpoint.test.ts 'rejects an empty question with 400'; test/council-endpoint.test.ts 'rejects a question over 600 characters with 400'; test/council-endpoint.test.ts 'accepts a question of exactly 600 characters past validation'."
+          - requirement.functional:
+              name: ChosenWizards
+              title: "The visitor picks the wizards"
+              level: 5
+              status: live
+              statement: "Only the wizards the visitor picked answer the question"
+              counterexample: "A wizard the visitor sent home answers anyway"
+              implementedBy: ["wizardsofodd::CouncilRequest.wizardIds"]
+              notes: "Proven by test/council-endpoint.test.ts 'runs only the selected wizards when wizardIds is provided'; test/web/HomePage.test.tsx 'blocks Ask when every wizard is toggled off'."
+          - requirement.functional:
+              name: FirstFive
+              title: "Five wizards to start with"
+              level: 5
+              status: live
+              statement: "A new visitor starts with the five original wizards seated, out of ten"
+              counterexample: "A first visit that starts with an empty table or with all ten wizards"
+              implementedBy: ["wizardsofodd::Wizard.defaultEnabled"]
+              notes: "Proven by test/wizards.test.ts 'the original five are defaultEnabled'; test/web/useWizardSelection.test.tsx 'seeds from defaultEnabled when no localStorage'."
+          - requirement.functional:
+              name: SevenSeats
+              title: "Seven seats at most"
+              level: 5
+              status: live
+              statement: "At most seven wizards answer one question"
+              counterexample: "A request for eight wizards that is answered"
+              implementedBy: ["wizardsofodd::CouncilRequest.wizardIds"]
+              notes: "Proven by test/spend-guard.test.ts 'refuses more wizards than the configured maximum'; test/web/useWizardSelection.test.tsx 'never seats more than the server allows, by toggling or from storage'."
+    - requirement.functional:
+        name: CouncilAnswer
+        title: "What an answer contains"
+        level: 3
+        status: live
+        statement: "A question gets several different points of view and one summary of them"
+        counterexample: "A visitor who gets one plain chatbot answer"
+        children:
+          - requirement.functional:
+              name: WizardTake
+              title: "What each wizard says"
+              level: 4
+              status: live
+              statement: "Each wizard gives a position, a short answer, a one-line summary, the main points and how sure they are"
+              counterexample: "A wizard's answer that shows no position or no confidence"
+              implementedBy: ["wizardsofodd::WizardOutput", "wizardsofodd::emitWizardTake", "wizardsofodd::wizardFrame"]
+              notes: "Proven by test/structured-output.test.ts 'wizard malformed → retries once → succeeds → emits wizard event with take'; test/web/WizardCard.test.tsx 'renders wizard name + stance + confidence'; test/web/WizardCard.test.tsx 'leads with the one-line summary and marks the card with its stance'; test/web/WizardCard.test.tsx 'renders key claims as <li>'."
+          - requirement.functional:
+              name: OwnWayOfThinking
+              title: "Each wizard thinks differently"
+              level: 4
+              status: live
+              statement: "Every wizard answers with their own way of thinking, not only their own voice"
+              counterexample: "Two wizards who are given the same instructions under different names"
+              description: "The promise is what each wizard is told to do; how well the model follows it is not measured."
+              implementedBy: ["wizardsofodd::Wizard", "wizardsofodd::brikSystem", "wizardsofodd::dominoSystem", "wizardsofodd::fabulaSystem", "wizardsofodd::grumbelSystem", "wizardsofodd::lorekeeperSystem", "wizardsofodd::nixSystem", "wizardsofodd::ozzimandiasSystem", "wizardsofodd::pibSystem", "wizardsofodd::tallySystem", "wizardsofodd::vexilSystem"]
+              notes: "Proven by test/prompts.test.ts 'wizard system prompt includes the persona's technique name and instructions'; test/prompts.test.ts 'wizard system prompt takes name, title and technique from the wizard data'."
+          - requirement.functional:
+              name: WizardsHearEachOther
+              title: "Wizards hear each other"
+              level: 4
+              status: live
+              statement: "The wizards speak one after another, and each knows what the earlier ones said"
+              counterexample: "A wizard who answers without having seen the answers before theirs"
+              implementedBy: ["wizardsofodd::WizardUserPayload", "wizardsofodd::TurnLens"]
+              notes: "Proven by test/orchestrator.test.ts 'emits one event per wizard in order, then a verdict'; test/prompts.test.ts 'wizard messages carry the question and prior wizards' words'."
+          - requirement.functional:
+              name: OneVerdict
+              title: "One verdict"
+              level: 4
+              status: live
+              statement: "The Clerk ends the council with one verdict: a ruling, a short summary, how sure it is and how good the evidence was"
+              counterexample: "A council that ends with the wizards' answers and no ruling"
+              implementedBy: ["wizardsofodd::VerdictOutput", "wizardsofodd::emitVerdict", "wizardsofodd::verdictSystem", "wizardsofodd::verdictUser", "wizardsofodd::verdictFrame"]
+              notes: "Proven by test/council-endpoint.test.ts 'streams SSE events: 5 wizards + a verdict'; test/web/VerdictCard.test.tsx 'renders pretty stance + confidence + evidence quality'; test/web/VerdictCard.test.tsx 'renders verdict markdown'."
+          - requirement.functional:
+              name: ShownDisagreement
+              title: "Disagreement is shown"
+              level: 5
+              status: live
+              statement: "The verdict shows where the wizards agree, where they split and who dissents"
+              counterexample: "A verdict that hides a real disagreement behind a smooth summary"
+              implementedBy: ["wizardsofodd::VerdictOutput.agreements", "wizardsofodd::VerdictOutput.splits", "wizardsofodd::VerdictOutput.dissents"]
+              notes: "Proven by test/prompts.test.ts 'verdict prompt asks for reconciliation and allows disagreement'; test/web/VerdictCard.test.tsx 'renders the agree/split map and verify note when present'; test/web/VerdictCard.test.tsx 'renders dissents with portraits'."
+          - requirement.functional:
+              name: VerifyReminder
+              title: "Check before acting"
+              level: 5
+              status: partial
+              statement: "The verdict reminds the visitor to check important facts before acting on them"
+              counterexample: "A verdict on a serious question without a reminder to check the facts"
+              implementedBy: ["wizardsofodd::VerdictOutput.verifyNote"]
+              notes: "The Clerk is told to write the reminder, and test/web/VerdictCard.test.tsx 'renders the agree/split map and verify note when present' proves that it is shown when it is there. The gap: the field is optional, so a verdict without it is accepted (test/verdict-output-schema.test.ts 'accepts a verdict WITHOUT the new fields (they are optional)')."
+    - requirement.functional:
+        name: HonestFailure
+        title: "When something goes wrong"
+        level: 3
+        status: live
+        statement: "A failure is told to the visitor plainly and never replaced by a made-up answer"
+        counterexample: "A council that fails and shows an invented answer or nothing at all"
+        children:
+          - requirement.functional:
+              name: OneWizardFails
+              title: "One wizard fails"
+              level: 4
+              status: live
+              statement: "When one wizard cannot answer, the page says so and the others go on to a verdict"
+              counterexample: "One failed wizard that ends the whole council"
+              implementedBy: ["wizardsofodd::ErrorFramePayload", "wizardsofodd::errorFrame"]
+              notes: "Proven by test/orchestrator.test.ts 'emits an error event if a wizard call throws (after the retry), then continues to verdict'; test/web/WizardCard.test.tsx 'renders error turn with reason'."
+          - requirement.functional:
+              name: NobodyAnswers
+              title: "No wizard answers"
+              level: 4
+              status: live
+              statement: "When no wizard answers, the site says there is no verdict instead of making one up"
+              counterexample: "A verdict on a council in which nobody spoke"
+              implementedBy: ["wizardsofodd::VerdictOutput"]
+              notes: "Proven by test/orchestrator.test.ts 'emits an honest empty-council verdict WITHOUT calling the Clerk when every wizard fails'."
+          - requirement.functional:
+              name: VerdictFails
+              title: "The verdict fails"
+              level: 4
+              status: live
+              statement: "When the Clerk fails, the wizards' answers stay and the site says that no verdict could be reached"
+              counterexample: "A Clerk's failure that takes the wizards' answers away with it"
+              implementedBy: ["wizardsofodd::VerdictOutput"]
+              notes: "Proven by test/orchestrator.test.ts 'yields a synthetic unanswerable verdict when both the verdict call and its retry fail'; test/orchestrator.test.ts 'emits an honest 'temporary problem' verdict — NOT the canned fallback — on a verdict transport error'."
+          - requirement.functional:
+              name: ClosedMidCouncil
+              title: "Closing during a council"
+              level: 4
+              status: live
+              statement: "When a spending limit or the off switch stops a council, the visitor keeps the answers already given and is told to come back"
+              counterexample: "A council that breaks off without a word when a limit is reached"
+              implementedBy: ["wizardsofodd::VerdictOutput"]
+              notes: "No test proves the closing message. test/spend-guard.test.ts 'stops a council in flight when the operator closes the site' proves only that no further call is allowed."
+          - requirement.functional:
+              name: StoresDown
+              title: "Storage is down"
+              level: 4
+              status: live
+              statement: "When the site cannot reach its records or its switches, no question is answered"
+              counterexample: "A question that is answered, and paid for, while the limits cannot be checked"
+              implementedBy: ["wizardsofodd::SpendLedger"]
+              notes: "No test proves this. docs/architecture.md (Graceful degradation) states it, and the checks in src/index.ts end the request on an error. test/spend-guard.test.ts 'stops when a charge cannot be recorded' covers only a failure after a council has begun."
+    - requirement.functional:
+        name: WebSearch
+        title: "Web search"
+        level: 3
+        status: live
+        statement: "A web search gives the wizards real sources, and the council works without it"
+        counterexample: "A council that fails because the search is missing"
+        children:
+          - requirement.functional:
+              name: OneSharedSearch
+              title: "One search for everyone"
+              level: 4
+              status: live
+              statement: "The question is searched once, and every wizard gets the same sources"
+              counterexample: "A search for each wizard, or sources only one wizard sees"
+              implementedBy: ["wizardsofodd::SourceLens", "wizardsofodd::WizardUserPayload"]
+              notes: "Proven by test/orchestrator.test.ts 'calls searchClient exactly ONCE before the loop and shares results with ALL wizards'; test/prompts.test.ts 'wizard messages include a Sources block when sources are provided'."
+          - requirement.functional:
+              name: SearchMissing
+              title: "Search is missing"
+              level: 4
+              status: live
+              statement: "When the search is missing, slow or broken, the council goes on without sources"
+              counterexample: "A search that is down and keeps a visitor from an answer"
+              implementedBy: ["wizardsofodd::SourceLens"]
+              notes: "Proven by test/orchestrator.test.ts 'a search failure (returns []) does not break the council — all wizards continue without sources'; test/web-search.test.ts 'aborts and returns empty array on timeout'; test/web-search.test.ts 'returns an empty array when fetch itself throws (e.g., network down)'."
+          - requirement.functional:
+              name: LorekeeperAdmitsIt
+              title: "The Lorekeeper admits it"
+              level: 4
+              status: live
+              statement: "Without sources, the Lorekeeper says that the library cannot be reached instead of citing a source as checked"
+              counterexample: "A citation from memory that is presented as a source just found"
+              implementedBy: ["wizardsofodd::lorekeeperSystem"]
+              notes: "No test proves this. The instruction is in data/templates/wizards/lorekeeper-system.mustache; no test looks for it or for the resulting answer."
+          - requirement.functional:
+              name: SourcesShown
+              title: "Sources are shown"
+              level: 5
+              status: live
+              statement: "The sources a wizard cites are shown with the answer as links"
+              counterexample: "An answer that names a source the visitor cannot open"
+              implementedBy: ["wizardsofodd::WizardOutput.citations"]
+              notes: "Proven by test/web/WizardCard.test.tsx 'renders citations when present'."
+    - requirement.functional:
+        name: DailyLimits
+        title: "Daily limits"
+        level: 3
+        status: live
+        statement: "The number of questions a day is limited for each person and for the whole site"
+        counterexample: "A single visitor who can ask without end"
+        children:
+          - requirement.functional:
+              name: PerVisitor
+              title: "Five a day for a visitor"
+              level: 5
+              status: live
+              statement: "A visitor gets five questions a day"
+              counterexample: "A sixth question on the same day that is answered"
+              description: "A visitor is one browser, recognised by its cookie. A day runs from midnight to midnight UTC."
+              implementedBy: ["wizardsofodd::SpendLedger.councils", "wizardsofodd::Council.visitorId"]
+              notes: "Proven by test/council-endpoint.test.ts 'tracks the same visitor across requests via the minted cookie'; test/council-endpoint.test.ts 'returns 429 once the per-visitor daily limit is exhausted'."
+          - requirement.functional:
+              name: PerAddress
+              title: "Five a day for an address"
+              level: 5
+              status: live
+              statement: "One internet address gets five questions a day, whoever asks"
+              counterexample: "A visitor who clears the cookie and asks a sixth question from the same address"
+              implementedBy: ["wizardsofodd::SpendLedger.councils", "wizardsofodd::Council.ipHash"]
+              notes: "Proven by test/council-endpoint.test.ts 'returns 429 once the per-IP daily limit is exhausted'."
+          - requirement.functional:
+              name: WholeSite
+              title: "Thirty a day for the site"
+              level: 5
+              status: live
+              statement: "The whole site answers thirty questions a day"
+              counterexample: "A thirty-first question on one day that is answered"
+              implementedBy: ["wizardsofodd::SpendLedger.councils"]
+              notes: "The number 30 is in wrangler.jsonc. test/spend-guard.test.ts 'lets no extra question past the %s in a burst' (case: global count) proves that the limit holds, with a limit of three; no test checks the number."
+          - requirement.functional:
+              name: NoSlippingThrough
+              title: "No slipping through together"
+              level: 4
+              status: live
+              statement: "Questions sent at the same moment cannot pass a limit together"
+              counterexample: "Twelve questions at once of which more get through than the limit allows"
+              implementedBy: ["wizardsofodd::SpendLedger"]
+              notes: "Proven by test/spend-guard.test.ts 'lets no extra question past the %s in a burst'; test/spend-guard.test.ts 'refuses a burst from one source at its dollar cap'."
+          - requirement.functional:
+              name: ReasonGiven
+              title: "The reason is given"
+              level: 4
+              status: live
+              statement: "A refused visitor reads in the Guild's own words why the question was refused"
+              counterexample: "A refused visitor who sees only an error number"
+              implementedBy: ["wizardsofodd::CouncilRequest"]
+              notes: "Proven by test/council-endpoint.test.ts 'returns 429 once the per-IP daily limit is exhausted'; test/web/useCouncilStream.test.tsx 'shows the API's own refusal message for a 429, not the HTTP status'."
+    - requirement.functional:
+        name: SpendingCaps
+        title: "Spending caps"
+        level: 3
+        status: live
+        statement: "The site cannot spend more on answers than was decided beforehand"
+        counterexample: "A bill that is higher than the caps"
+        children:
+          - requirement.functional:
+              name: DailyCap
+              title: "Two dollars a day"
+              level: 5
+              status: live
+              statement: "The site spends at most two dollars a day on answers"
+              counterexample: "A question that is answered after two dollars were spent that day"
+              implementedBy: ["wizardsofodd::SpendLedger.spentMicroUsd", "wizardsofodd::SpendLedger.reservedMicroUsd"]
+              notes: "Proven by test/spend-guard.test.ts 'stops spending at the daily limit, before any LLM call'; test/spend-guard.test.ts 'never passes the daily limit, whatever is asked'."
+          - requirement.functional:
+              name: MonthlyCap
+              title: "Twenty dollars a month"
+              level: 5
+              status: live
+              statement: "The site spends at most twenty dollars a month on answers"
+              counterexample: "A quiet day on which questions are answered after the month's twenty dollars are gone"
+              implementedBy: ["wizardsofodd::SpendLedger.spentMicroUsd", "wizardsofodd::SpendLedger.reservedMicroUsd"]
+              notes: "Proven by test/spend-guard.test.ts 'counts earlier days of the month, but not a dead council's old reservation'."
+          - requirement.functional:
+              name: SourceCap
+              title: "Sixty cents a day for one source"
+              level: 5
+              status: live
+              statement: "A visitor or address that has used sixty cents in a day waits until midnight UTC"
+              counterexample: "One address that uses up the whole day's money"
+              description: "The council under way may finish its current call, so the sixty cents can be passed by a little."
+              implementedBy: ["wizardsofodd::SpendLedger.spentMicroUsd"]
+              notes: "Proven for an address by test/spend-guard.test.ts 'refuses a source at its cap until UTC midnight, without blocking its address'. No test proves it for a visitor's cookie."
+          - requirement.functional:
+              name: BurstStop
+              title: "Automatic stop"
+              level: 5
+              status: live
+              statement: "When more than 75 cents are spent within an hour, the site closes itself until midnight UTC"
+              counterexample: "A sudden rush that spends the whole day's money within the hour"
+              implementedBy: ["wizardsofodd::Council.costMicroUsd"]
+              notes: "Proven by test/spend-guard.test.ts 'trips the site when the last hour passes the burst cap, ignoring older spend'. No test proves that the site opens again at midnight."
+          - requirement.functional:
+              name: OffSwitch
+              title: "The off switch"
+              level: 4
+              status: live
+              statement: "The operator can close the site to questions at once, without a new release"
+              counterexample: "A runaway cost that can only be stopped by deploying"
+              description: "The switch can take about a minute to reach every place the site runs."
+              implementedBy: ["wizardsofodd::CouncilRequest"]
+              notes: "Proven by test/spend-guard.test.ts 'is killed while the switch is on, and the site refuses questions'; test/spend-guard.test.ts 'stops a council in flight when the operator closes the site'."
+          - requirement.functional:
+              name: SpendWarning
+              title: "Early warning"
+              level: 5
+              status: live
+              statement: "The spending check raises the alarm at fifty cents a day or ten dollars a month and never states an amount"
+              counterexample: "Spending that reaches a cap before anyone is warned"
+              implementedBy: ["wizardsofodd::SpendLedger.spentMicroUsd"]
+              notes: "Proven by test/spend-guard.test.ts 'is %s at $%d today and $%d earlier this month'."
+          - requirement.functional:
+              name: VisitorLeaves
+              title: "The visitor leaves"
+              level: 4
+              status: live
+              statement: "When the visitor closes the page, the site stops paying for further answers"
+              counterexample: "A council that is paid for to the end with nobody reading"
+              description: "The answer being written at that moment is still paid for."
+              implementedBy: ["wizardsofodd::Council"]
+              notes: "No test proves that the remaining answers are skipped. test/spend-guard.test.ts 'stops paying once the visitor has gone' checks only that the council ends, holds no money back and is charged for the calls it made. The stop itself is in src/index.ts."
+    - requirement.functional:
+        name: BotCheck
+        title: "Bot check"
+        level: 3
+        status: live
+        statement: "Only people get answers, not scripts"
+        counterexample: "A script that asks questions all day"
+        children:
+          - requirement.functional:
+              name: CheckRequired
+              title: "Checked every time"
+              level: 5
+              status: live
+              statement: "Every question needs a passed bot check"
+              counterexample: "A question without a bot check that is answered"
+              implementedBy: ["wizardsofodd::CouncilRequest.cfTurnstileToken"]
+              notes: "Proven by test/council-endpoint.test.ts 'returns 429 with the ghost message when cfTurnstileToken is missing'; test/web/AskForm.test.tsx 'enables submit once question typed and turnstile fires'."
+          - requirement.functional:
+              name: CheckerDown
+              title: "The checker is down"
+              level: 5
+              status: live
+              statement: "When the bot check itself fails, no question gets through and the visitor is not blamed"
+              counterexample: "An outage at the checker that lets everyone in, or that gets visitors blocked"
+              implementedBy: ["wizardsofodd::CouncilRequest.cfTurnstileToken", "wizardsofodd::SpendLedger.turnstileFailures"]
+              notes: "test/turnstile.test.ts 'is unavailable when fetch throws (never propagates)' and 'does not blame the visitor when our own secret is refused' prove the outcome of the check. No test proves that such a question is refused and not counted."
+          - requirement.functional:
+              name: WeekBlock
+              title: "Blocked for a week"
+              level: 5
+              status: live
+              statement: "An address that fails the bot check three times in a day is refused for seven days"
+              counterexample: "A script that keeps trying after its third failed check"
+              implementedBy: ["wizardsofodd::SpendLedger.turnstileFailures"]
+              notes: "Proven by test/spend-guard.test.ts 'blocks an address for a week after its third failed Turnstile check'; test/spend-guard.test.ts 'refuses a blocked address before Turnstile is checked'."
+    - requirement.functional:
+        name: SharingAndPrivacy
+        title: "Sharing and privacy"
+        level: 3
+        status: live
+        statement: "A visitor can share a council without giving away who they are"
+        counterexample: "A shared page that tells who asked"
+        children:
+          - requirement.functional:
+              name: ShareLink
+              title: "A council has its own link"
+              level: 4
+              status: live
+              statement: "Anyone with the link to a finished council can read the question, every answer and the verdict"
+              counterexample: "A link that opens a page without the answers"
+              implementedBy: ["wizardsofodd::Council", "wizardsofodd::CouncilTurn", "wizardsofodd::SharedCouncil", "wizardsofodd::SharedTurn", "wizardsofodd::councilFrame"]
+              notes: "Proven by test/share-endpoint.test.ts 'returns 200 with HTML for a complete council'; test/share-page.test.ts 'renders each wizard turn'; test/share-page.test.ts 'renders the verdict markdown + stance'; test/council-endpoint.test.ts 'emits an event: council frame carrying a slug before any wizard frame'."
+          - requirement.functional:
+              name: AskerStaysPrivate
+              title: "The asker stays private"
+              level: 4
+              status: live
+              statement: "A shared council never shows the visitor's ID or the fingerprint of their address"
+              counterexample: "A shared result that carries the visitor's ID"
+              description: "The tests cover the data behind the link. The page itself is not tested for this."
+              implementedBy: ["wizardsofodd::SharedCouncil", "wizardsofodd::SharedTurn"]
+              notes: "Proven by test/share-endpoint.test.ts 'serves only the public SharedCouncil fields — never the visitor id'; test/share-endpoint.test.ts 'serves only the public SharedTurn fields — never councilId, ordinal or round'."
+          - requirement.functional:
+              name: NotInSearchEngines
+              title: "Not in search engines"
+              level: 4
+              status: live
+              statement: "A shared page asks search engines not to list it"
+              counterexample: "A visitor's question that turns up in search results"
+              implementedBy: ["wizardsofodd::SharedCouncil"]
+              notes: "Proven by test/share-page.test.ts 'returns a full HTML document with OG meta + noindex'."
+          - requirement.functional:
+              name: NoRawAddress
+              title: "The address is not kept"
+              level: 5
+              status: live
+              statement: "The site keeps a shortened fingerprint of a visitor's internet address, never the address itself"
+              counterexample: "A stored council from which the address can be read"
+              description: "Someone who already knows an address can still check whether it matches the fingerprint."
+              implementedBy: ["wizardsofodd::Council.ipHash"]
+              notes: "Proven by test/spend-guard.test.ts 'records what a council cost and holds nothing afterwards'."
+          - requirement.functional:
+              name: TextStaysText
+              title: "Text stays text"
+              level: 5
+              status: live
+              statement: "Code hidden in an answer is shown as text and never runs in the reader's browser"
+              counterexample: "An answer that contains a script which runs on the page"
+              implementedBy: ["wizardsofodd::WizardOutput.takeMarkdown", "wizardsofodd::VerdictOutput.takeMarkdown"]
+              notes: "Proven by test/web/Markdown.test.tsx 'escapes raw HTML in the source'."

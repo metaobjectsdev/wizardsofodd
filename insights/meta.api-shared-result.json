@@ -1,0 +1,29 @@
+{
+  "metadata.root": {
+    "package": "wizardsofodd",
+    "children": [
+      {
+        "api.operational": {
+          "name": "SharedResultApi",
+          "@description": "Reading a council through its share link.",
+          "children": [
+            {
+              "operation.query": {
+                "name": "getResultPage",
+                "@description": "GET /c/:slug: the shared result as a web page.",
+                "@public": true
+              }
+            },
+            {
+              "operation.query": {
+                "name": "getResultData",
+                "@description": "GET /c/:slug.json: the public fields of the same council as JSON.",
+                "@public": true
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

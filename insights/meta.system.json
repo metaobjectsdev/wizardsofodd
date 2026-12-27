@@ -1,0 +1,148 @@
+{
+  "metadata.root": {
+    "package": "wizardsofodd",
+    "children": [
+      {
+        "system.software": {
+          "name": "wizardsofodd",
+          "@description": "A public site where a council of AI wizards answers a visitor's question and a Clerk sums up their answers in one verdict.",
+          "@owner": "estate::Home",
+          "children": [
+            {
+              "resource.rdb": {
+                "name": "db",
+                "@description": "Holds every question with its answers and verdict, and the daily record of councils and spending."
+              }
+            },
+            {
+              "resource.keyValue": {
+                "name": "controls",
+                "@description": "Holds the off switch, the automatic stop after a spending burst, and the blocked addresses."
+              }
+            },
+            {
+              "credential.secret": {
+                "name": "ANTHROPIC_API_KEY",
+                "@description": "The key for calling Anthropic."
+              }
+            },
+            {
+              "credential.secret": {
+                "name": "TURNSTILE_SECRET",
+                "@description": "The key for checking a visitor's Turnstile token."
+              }
+            },
+            {
+              "credential.secret": {
+                "name": "CF_ACCESS_CLIENT_ID",
+                "@description": "First half of an optional access pair for the web search service; sent only together with CF_ACCESS_CLIENT_SECRET."
+              }
+            },
+            {
+              "credential.secret": {
+                "name": "CF_ACCESS_CLIENT_SECRET",
+                "@description": "Second half of the optional access pair for the web search service."
+              }
+            },
+            {
+              "credential.secret": {
+                "name": "SEARCH_API_TOKEN",
+                "@description": "An optional token for the web search service."
+              }
+            },
+            {
+              "role.service": {
+                "name": "worker",
+                "@description": "What the Worker may use.",
+                "children": [
+                  {
+                    "grant.rdb": {
+                      "@resource": "db",
+                      "@access": "readWrite"
+                    }
+                  },
+                  {
+                    "grant.keyValue": {
+                      "@resource": "controls",
+                      "@access": "readWrite"
+                    }
+                  },
+                  {
+                    "grant.api": {
+                      "@api": "anthropic::AnthropicApi",
+                      "@operations": [
+                        "createMessage"
+                      ],
+                      "@credential": "ANTHROPIC_API_KEY"
+                    }
+                  },
+                  {
+                    "grant.api": {
+                      "@api": "turnstile::TurnstileApi",
+                      "@operations": [
+                        "verifyToken"
+                      ],
+                      "@credential": "TURNSTILE_SECRET"
+                    }
+                  },
+                  {
+                    "grant.api": {
+                      "@api": "websearch::WebSearchApi",
+                      "@operations": [
+                        "search"
+                      ]
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "role.service": {
+                "name": "webClient",
+                "@description": "What the web client may call from the visitor's browser.",
+                "children": [
+                  {
+                    "grant.api": {
+                      "@api": "CouncilApi",
+                      "@operations": [
+                        "askCouncil"
+                      ]
+                    }
+                  },
+                  {
+                    "grant.api": {
+                      "@api": "turnstile::TurnstileApi",
+                      "@operations": [
+                        "loadWidget"
+                      ]
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "app.service": {
+                "name": "worker",
+                "@description": "The Cloudflare Worker that answers the API, renders the shared result pages and serves the web client's files.",
+                "@runsAs": "worker",
+                "@provides": [
+                  "CouncilApi",
+                  "SharedResultApi",
+                  "StatusApi"
+                ],
+                "@public": true
+              }
+            },
+            {
+              "app.client": {
+                "name": "webClient",
+                "@description": "The page where a visitor picks the wizards, asks a question and watches the answers arrive.",
+                "@runsAs": "webClient"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

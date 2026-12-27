@@ -1,0 +1,62 @@
+{
+  "metadata.root": {
+    "package": "wizardsofodd",
+    "children": [
+      {
+        "location.jurisdiction": {
+          "name": "Cloud",
+          "@description": "Hosting by an outside provider. No file here says in which countries.",
+          "@countries": [],
+          "children": [
+            {
+              "location.region": {
+                "name": "Cloudflare",
+                "@description": "Cloudflare's network; the deploy settings name no region."
+              }
+            }
+          ]
+        }
+      },
+      {
+        "deployment.app": {
+          "name": "productionWorker",
+          "@app": "wizardsofodd.worker",
+          "@environment": "estate::Production",
+          "@locations": [
+            "Cloud.Cloudflare"
+          ]
+        }
+      },
+      {
+        "deployment.app": {
+          "name": "productionWebClient",
+          "@app": "wizardsofodd.webClient",
+          "@environment": "estate::Production",
+          "@locations": [
+            "Cloud.Cloudflare"
+          ]
+        }
+      },
+      {
+        "provision.resource": {
+          "name": "productionDb",
+          "@resource": "wizardsofodd.db",
+          "@environment": "estate::Production",
+          "@locations": [
+            "Cloud.Cloudflare"
+          ]
+        }
+      },
+      {
+        "provision.resource": {
+          "name": "productionControls",
+          "@resource": "wizardsofodd.controls",
+          "@environment": "estate::Production",
+          "@locations": [
+            "Cloud.Cloudflare"
+          ]
+        }
+      }
+    ]
+  }
+}

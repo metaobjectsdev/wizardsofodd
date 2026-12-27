@@ -1,0 +1,21 @@
+{
+  "metadata.root": {
+    "package": "anthropic",
+    "children": [
+      {
+        "api.operational": {
+          "name": "AnthropicApi",
+          "@description": "Anthropic's API, only the part this site calls.",
+          "children": [
+            {
+              "operation.command": {
+                "name": "createMessage",
+                "@description": "POST /v1/messages: one wizard's answer or the Clerk's verdict, as a forced tool call."
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}
