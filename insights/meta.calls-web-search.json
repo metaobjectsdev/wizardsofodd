@@ -1,0 +1,21 @@
+{
+  "metadata.root": {
+    "package": "websearch",
+    "children": [
+      {
+        "api.operational": {
+          "name": "WebSearchApi",
+          "@description": "A web search service, only the part this site calls.",
+          "children": [
+            {
+              "operation.query": {
+                "name": "search",
+                "@description": "GET /search: web results for the visitor's question."
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

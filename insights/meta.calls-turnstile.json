@@ -1,0 +1,27 @@
+{
+  "metadata.root": {
+    "package": "turnstile",
+    "children": [
+      {
+        "api.operational": {
+          "name": "TurnstileApi",
+          "@description": "Cloudflare Turnstile, only the part this site calls.",
+          "children": [
+            {
+              "operation.command": {
+                "name": "verifyToken",
+                "@description": "POST /turnstile/v0/siteverify: checks the token a visitor's browser sent."
+              }
+            },
+            {
+              "operation.query": {
+                "name": "loadWidget",
+                "@description": "GET /turnstile/v0/api.js: the script that shows the bot check in the browser."
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

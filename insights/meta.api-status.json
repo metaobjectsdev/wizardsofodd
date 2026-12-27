@@ -1,0 +1,36 @@
+{
+  "metadata.root": {
+    "package": "wizardsofodd",
+    "children": [
+      {
+        "api.operational": {
+          "name": "StatusApi",
+          "@description": "Whether the site is healthy, whether its spending is within limits, and which build is live.",
+          "children": [
+            {
+              "operation.query": {
+                "name": "getHealth",
+                "@description": "GET /api/health: whether the site can answer questions, naming any failing check.",
+                "@public": true
+              }
+            },
+            {
+              "operation.query": {
+                "name": "getSpendHealth",
+                "@description": "GET /api/health/spend: the spending state in one word, never an amount.",
+                "@public": true
+              }
+            },
+            {
+              "operation.query": {
+                "name": "getVersion",
+                "@description": "GET /version.json: the build that is live.",
+                "@public": true
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

@@ -133,7 +133,8 @@ Portraits/background are AI-generated (local SDXL) and covered by the repo licen
 ## Repo map
 
 ```
-metaobjects/      the metadata spine (entities, value-objects, prompts, toolcalls, sse-frames)
+metaobjects/      the metadata spine (entities, value-objects, prompts, toolcalls, sse-frames, requirements)
+insights/         where the site runs, what it offers and what it calls; no build, test or deploy reads it
 data/             instance data OUTSIDE the metadata: wizard YAML + Mustache prompt text
 codegen/          owned composition-loaders generator (entity, barrel and names run as shipped)
 src/codegen/      custom generators + the project provider

@@ -1,0 +1,22 @@
+{
+  "metadata.root": {
+    "package": "wizardsofodd",
+    "children": [
+      {
+        "api.operational": {
+          "name": "CouncilApi",
+          "@description": "Asking the council a question.",
+          "children": [
+            {
+              "operation.command": {
+                "name": "askCouncil",
+                "@description": "POST /api/council: runs a council on one question and streams each wizard's answer, then the verdict. No login; the bot check and the daily limits decide who gets an answer.",
+                "@public": true
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}
