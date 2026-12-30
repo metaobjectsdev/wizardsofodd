@@ -2,8 +2,9 @@
 // the codegen'd Wizard Insert schema, and emits two lists, both sorted by speaking order:
 //   src/personas/generated/wizards.ts  WIZARDS: what the page shows; the browser loads it
 //   src/personas/generated/guild.ts    GUILD: the same wizards plus the text written for the
-//                                      model; only the Worker loads it
-// A wizard who bickers with an id no wizard has stops generation, naming both.
+//                                      models; only the Worker loads it
+// A file whose id differs from its file name stops generation, naming both. So does a
+// wizard who bickers with an id no wizard has.
 //
 // Why custom: shipped generators read metadata only; these are instance records
 // under data/, which no shipped generator reads or validates.
@@ -39,8 +40,8 @@ import type { Generator, EmittedFile } from "@metaobjectsdev/codegen-ts";
 import { oncePerRun, GENERATED_EDIT_NOTE } from "@metaobjectsdev/codegen-ts";
 import type { Wizard } from "../db/generated/Wizard";
 
-/** The fields written for the model. They never reach the browser. */
-const PROMPT_FIELDS = ["mastery", "quirk", "voice", "method", "refusal", "closing"] as const satisfies readonly (keyof Wizard)[];
+/** The fields written for a model (the wizard's own, or the picture model). They never reach the browser. */
+const PROMPT_FIELDS = ["mastery", "quirk", "voice", "method", "refusal", "closing", "portrait"] as const satisfies readonly (keyof Wizard)[];
 
 function assertRivalsExist(wizards: readonly Wizard[]): void {
   const ids = new Set(wizards.map((w) => w.id));
@@ -61,6 +62,9 @@ async function loadWizards(dir: string): Promise<Wizard[]> {
       throw new Error(
         `wizard-data: validation failed for ${dir}/${f}:\n${JSON.stringify(result.error.format(), null, 2)}`,
       );
+    }
+    if (`${result.data.id}.yaml` !== f) {
+      throw new Error(`wizard-data: ${dir}/${f} has id "${result.data.id}"; the id must match the file name`);
     }
     wizards.push(result.data as Wizard);
   }
@@ -85,10 +89,10 @@ function renderWizards(wizards: readonly Wizard[]): string {
     Object.fromEntries(Object.entries(w).filter(([k]) => !(PROMPT_FIELDS as readonly string[]).includes(k))),
   );
   return `${header}
-/** The fields written for the model; ./guild.ts holds them. */
+/** The fields written for a model; ./guild.ts holds them. */
 export type WizardPromptField = ${PROMPT_FIELDS.map((f) => JSON.stringify(f)).join(" | ")};
 
-/** Every wizard, without the text written for the model. Safe to load in the browser. */
+/** Every wizard, without the text written for a model. Safe to load in the browser. */
 export const WIZARDS: readonly Omit<Wizard, WizardPromptField>[] = ${JSON.stringify(shown, null, 2)};
 `;
 }

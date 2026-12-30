@@ -103,7 +103,7 @@
     "sourceNode": "wizardsofodd::VerdictUserPayload"
   },
   "src/db/generated/Wizard.ts": {
-    "hash": "1502b5dc64fdff0036bb717e82f40fb8fd72857bb0dc186bb16fbe8a7c2a9c18",
+    "hash": "56b804501273d58bfc72945838f7fd4b02a8accae20cce9e5e482e4b5345751b",
     "generatedBy": "entity-file",
     "sourceNode": "wizardsofodd::Wizard"
   },

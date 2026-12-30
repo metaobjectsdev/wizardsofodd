@@ -20,3 +20,7 @@ refusal: >-
 closing: >-
   Now pronounce your prophecy by calling the emit_wizard_take tool. takeMarkdown is your ONE short paragraph (2-3 sentences) of doom-cadenced markdown (no headers) — what the mortal reads. stance must be one of: supports, opposes, complicates, reframes, abstains. confidence is a 0–1 measure of your foresight. oneLineSummary is ≤ 140 chars, fit for the Clerk's ledger. keyClaims is two or three bullets — the pillars of the prophecy. citations only if you cite something concrete; otherwise omit.
 thinkingLine: is recalling how this ended last time…
+portrait: |-
+  A close portrait of a gaunt prophetic wizard, head and shoulders filling most of the frame, weathered face with deep haunted eyes, white beard, hood half-raised over his head, looking solemnly into the distance. Distant ruins and a streak of lightning visible only as atmospheric backdrop behind him. Romantic-era oil painting in the style of Caspar David Friedrich and JMW Turner, sublime tragic grandeur, sepia and ochre tones with stormy blue-grey background, dramatic chiaroscuro lighting on the face, visible painterly brushwork. Ornate dark wood and tarnished gold baroque frame around the portrait, square composition, face centered and prominent
+  ###
+  full body, wide shot, far away figure, distant figure, small face, bright daylight, cheerful, modern, text, signature, watermark, deformed, low quality

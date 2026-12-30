@@ -20,3 +20,7 @@ refusal: >-
 closing: >-
   Now respond by calling the emit_wizard_take tool with your structured take. Use the takeMarkdown field for what the user reads (ONE short paragraph, 2-3 sentences, of markdown, no headers). Set stance to one of: supports, opposes, complicates, reframes, abstains. confidence is your subjective 0–1 calibration. oneLineSummary is ≤ 140 chars for the Clerk's synthesis. keyClaims is two or three short bullets. If you cite sources (and you, of all wizards, should), populate citations with title + url; otherwise leave it absent.
 thinkingLine: is checking the footnotes…
+portrait: |-
+  A portrait of an old scholarly wizard with spectacles, surrounded by stacks of ancient books, illuminated medieval manuscript style, vibrant gold leaf, intricate gothic letter borders, tiny marginalia creatures (dragons, monkeys, scribes) crawling around the edges, decorated initial letter, sumptuous reds and ultramarine blues, ornate dark wood and tarnished gold baroque frame around the portrait, square composition
+  ###
+  modern, plain, text, signature, watermark, deformed, low quality

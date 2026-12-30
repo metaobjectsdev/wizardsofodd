@@ -54,7 +54,7 @@ describe("WIZARDS (generated from data/wizards/*.yaml)", () => {
   });
 });
 
-const PROMPT_FIELDS: readonly WizardPromptField[] = ["mastery", "quirk", "voice", "method", "refusal", "closing"];
+const PROMPT_FIELDS: readonly WizardPromptField[] = ["mastery", "quirk", "voice", "method", "refusal", "closing", "portrait"];
 
 describe("GUILD (the Worker's list)", () => {
   it("is WIZARDS, in the same order, plus the text written for the model", () => {

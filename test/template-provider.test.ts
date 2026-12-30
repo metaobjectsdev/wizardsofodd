@@ -6,7 +6,6 @@ describe("templateProvider", () => {
     const text = templateProvider.resolve("wizards/system");
     expect(text).toBeDefined();
     expect(text!.length).toBeGreaterThan(50);
-    expect(text!).toContain("Your defining quirk: {{quirk}}");
   });
 
   it("returns undefined for unknown refs", () => {

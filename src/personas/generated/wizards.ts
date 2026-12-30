@@ -4,10 +4,10 @@
 
 import type { Wizard } from "../../db/generated/Wizard";
 
-/** The fields written for the model; ./guild.ts holds them. */
-export type WizardPromptField = "mastery" | "quirk" | "voice" | "method" | "refusal" | "closing";
+/** The fields written for a model; ./guild.ts holds them. */
+export type WizardPromptField = "mastery" | "quirk" | "voice" | "method" | "refusal" | "closing" | "portrait";
 
-/** Every wizard, without the text written for the model. Safe to load in the browser. */
+/** Every wizard, without the text written for a model. Safe to load in the browser. */
 export const WIZARDS: readonly Omit<Wizard, WizardPromptField>[] = [
   {
     "id": "grumbel",

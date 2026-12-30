@@ -24,6 +24,7 @@ const wizard = (id: string, name: string, title: string, more: Partial<Wizard> =
   method: `The method of ${name}.`,
   refusal: `The refusal of ${name}.`,
   thinkingLine: "is thinking…",
+  portrait: `a portrait of ${name}.`,
   ...more,
 });
 const ALMA = wizard("alma", "Alma", "the First", { bickersWith: ["bo", "cyd"] });

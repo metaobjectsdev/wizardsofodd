@@ -114,8 +114,10 @@ Small custom generators (`sseFrames`, `structuredCompletion`, `wizardData`,
 Everything about a wizard is in one data file:
 
 1. Write `data/wizards/<id>.yaml`. Copy an existing one: it holds the name, how the wizard
-   speaks and thinks, their rivals and the line shown while the visitor waits.
-2. Add the picture `public/portraits/<id>.webp`.
+   speaks and thinks, their rivals, the line shown while the visitor waits and what their
+   picture should show (`portrait`).
+2. Add the picture `public/portraits/<id>.webp`. With a local ComfyUI running,
+   `npm run gen:assets -- --wizard <id>` draws it from `portrait`.
 
 Then run `npm run gen:db`. The gallery, the council and the prompts all pick the new wizard up;
 no prompt, no metadata and no TypeScript changes. A rival that is no wizard stops the build with

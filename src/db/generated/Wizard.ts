@@ -22,6 +22,7 @@ export interface Wizard {
   refusal: string;
   closing?: string | undefined;
   thinkingLine: string;
+  portrait: string;
 }
 
 /** One member of the Guild: their name, how they speak and think, and the rivals they bicker with. */
@@ -42,6 +43,7 @@ export const WizardInsertSchema = z.object({
   refusal: z.string().min(1),
   closing: z.string().optional(),
   thinkingLine: z.string().min(1),
+  portrait: z.string().min(1),
 });
 
 /**
@@ -159,5 +161,12 @@ export const Wizard = {
     view: "text",
     htmlType: "text",
     rules: { required: "Thinking Line is required" },
+  },
+  portrait: {
+    name: "portrait",
+    label: "Portrait",
+    view: "text",
+    htmlType: "text",
+    rules: { required: "Portrait is required" },
   },
 } as const;

@@ -4,6 +4,7 @@
 #
 # mastery, quirk, voice, method, refusal and closing are written for the model, not for
 # the page: the wizard-data generator keeps them out of the list the browser loads.
+# portrait is kept out the same way; only scripts/generate-assets.ts draws from it.
 # Portrait image is derived by convention: /portraits/<id>.webp
 metadata:
   package: wizardsofodd
@@ -81,4 +82,8 @@ metadata:
           - field.string:
               name: thinkingLine
               description: "What the page says the wizard is doing while the visitor waits for the answer."
+              required: true
+          - field.string:
+              name: portrait
+              description: "What the wizard's picture should show and, below a line of ###, what it should not."
               required: true
