@@ -4,7 +4,7 @@ import { eq } from "drizzle-orm";
 import worker, { type Env } from "../src/index";
 import { getDb, schema } from "../src/db/client";
 import { insertCouncil } from "../src/db/queries";
-import { WIZARD_REGISTRY } from "../src/personas/generated/registry";
+import { GUILD } from "../src/personas/generated/guild";
 import { blockIp, hashIp, isBlocked, KILL_KEY, TRIP_KEY } from "../src/spend/controls";
 import { admitCouncil, chargeCouncil, releaseReservation, siteSpend, type Admission } from "../src/spend/ledger";
 import { CALL_RESERVE_MICRO_USD, councilReserveMicroUsd, readLimits, type SpendLimits } from "../src/spend/limits";
@@ -194,7 +194,7 @@ describe("POST /api/council under the spend guard", () => {
 
   it("refuses more wizards than the configured maximum", async () => {
     const calls = mockAnthropic();
-    const wizardIds = WIZARD_REGISTRY.map((e) => e.wizard.id);
+    const wizardIds = GUILD.map((w) => w.id);
     const res = await ask({ wizardIds: wizardIds.slice(0, LIMITS.wizardsPerCouncil + 1) });
     expect(res.status).toBe(400);
     expect(await res.json()).toEqual({ error: "The council table seats 7 wizards at most. Send some home." });

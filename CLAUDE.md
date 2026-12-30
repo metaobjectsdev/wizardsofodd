@@ -38,18 +38,18 @@ metaobjects/          the metadata SPINE (typed, durable)
   toolcalls/            template.toolcall declarations
   sse-frames/           template.streamFrame (a PROJECT-LOCAL subtype) + payload value-objects
 data/                 instance data OUTSIDE the spine (loadMemory() treats metaobjects/ as metadata)
-  wizards/*.yaml         the 10 wizard personas
+  wizards/*.yaml         the 10 wizard personas, one file each
   templates/            external Mustache prompt text (wizards/, verdict/)
 codegen/generators/   OWNED composition-loaders generator (Council + its ordered turns)
 src/
   index.ts              Hono Worker: council SSE endpoint, Env, Turnstile + spend gates
   council/              orchestrator.ts (convene) · prompts.ts (compose generated handles)
-  codegen/              custom generators (sse-frames, structured-completion, wizard-registry,
+  codegen/              custom generators (sse-frames, structured-completion,
                         wizard-data, mustache-templates, lineage-mappers) + wizardsofodd-provider.ts
   db/                   D1 + Drizzle: client.ts, queries.ts, slug.ts, generated/
   llm/                  anthropic.ts, web-search.ts, generated/toolcalls.ts
   render/               share-page.tsx (SSR), generated/{prompts,templates}.ts
-  personas/generated/   wizards.ts + registry.ts (generated)
+  personas/generated/   wizards.ts (page) + guild.ts (Worker, with prompt text) (generated)
   web/                  React 18 SPA — components/, hooks/, lib/
   spend/                the spend guard: limits, pricing, D1 ledger, meter, KV controls, health
   middleware/           turnstile.ts

@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { buildWizardSystem, buildWizardMessages, buildVerdictSystem, buildVerdictMessages } from "../src/council/prompts";
-import { WIZARDS as GUILD } from "../src/personas/generated/wizards";
+import { GUILD } from "../src/personas/generated/guild";
 
 const getPersona = (id: string) => GUILD.find((p) => p.id === id);
 import type { Wizard } from "../src/db/generated/Wizard";
@@ -22,13 +22,12 @@ const take = (takeMarkdown: string): WizardOutput => ({
 
 describe("prompt builders", () => {
   it("wizard system prompt includes name, quirk, voice rules and refusal style", () => {
-    // Phase F: per-wizard prose lives in templates, not on the Wizard shape.
-    // Spot-check Grumbel's distinctive phrases come through the template.
+    // Spot-check that Grumbel's own phrases (data/wizards/grumbel.yaml) reach the prompt.
     const sys = buildWizardSystem(grumbel, GUILD);
     expect(sys).toContain("Grumbel the Overcaffeinated");
     expect(sys).toContain("catastrophizes every possible outcome");          // quirk
-    expect(sys).toContain("Short, jittery sentences");                       // voiceRules
-    expect(sys).toContain("spiraling about how that exact request");         // refusalStyle
+    expect(sys).toContain("Short, jittery sentences");                       // voice
+    expect(sys).toContain("spiraling about how that exact request");         // refusal
   });
 
   it("wizard system prompt names the wizards it bickers with", () => {
@@ -70,23 +69,29 @@ describe("prompt builders", () => {
   });
 
   it("wizard system prompt includes the persona's technique name and instructions", () => {
-    // Phase F: technique name and instructions live in the per-wizard system
-    // Mustache template. Each wizard's `technique` tag must appear in their
-    // rendered system prompt, marked as `**<tag>**`.
+    // Each wizard's `technique` must appear marked as `**<tag>**`, and every
+    // text written for the model must arrive as written, quotes and all.
     for (const p of GUILD) {
       const sys = buildWizardSystem(p, GUILD);
       expect(sys, `${p.id} prompt missing technique tag`).toContain(`**${p.technique}**`);
-      // Sanity-check: enough body to be more than just the tag.
-      expect(sys.length, `${p.id} prompt suspiciously short`).toBeGreaterThan(500);
+      for (const text of [p.mastery, p.quirk, p.voice, p.method, p.refusal, p.closing ?? ""]) expect(sys, p.id).toContain(text);
     }
   });
 
   it("wizard system prompt takes name, title and technique from the wizard data", () => {
     for (const p of GUILD) {
       const sys = buildWizardSystem({ ...p, name: "Zed", title: "the Renamed", technique: "new-technique" }, GUILD);
-      expect(sys, p.id).toMatch(/^You are Zed,? the Renamed, a member/);
+      expect(sys, p.id).toMatch(/^You are Zed the Renamed, a member/);
       expect(sys, p.id).toContain("**new-technique**");
     }
+  });
+
+  it("a wizard's own closing replaces the shared one", () => {
+    const shared = "Stop typing prose at me";
+    expect(buildWizardSystem({ ...grumbel, closing: undefined }, GUILD)).toContain(shared);
+    const own = buildWizardSystem({ ...grumbel, closing: "Hand it in your way." }, GUILD);
+    expect(own.endsWith("\nHand it in your way.")).toBe(true);
+    expect(own).not.toContain(shared);
   });
 
   it("wizard messages include a Sources block when sources are provided", () => {

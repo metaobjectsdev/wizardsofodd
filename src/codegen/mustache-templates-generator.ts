@@ -61,7 +61,7 @@ import { InMemoryProvider, type Provider } from "@metaobjectsdev/render";
 
 export const TEMPLATES: Readonly<Record<string, string>> = ${JSON.stringify(entries, null, 2)} as const;
 
-/** Resolves a template ref (\`wizards/grumbel-system\`) to its inlined Mustache text. */
+/** Resolves a template ref (\`wizards/system\`) to its inlined Mustache text. */
 export const templateProvider: Provider = new InMemoryProvider(TEMPLATES);
 `;
 

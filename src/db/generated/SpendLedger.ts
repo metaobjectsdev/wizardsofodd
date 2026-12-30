@@ -9,6 +9,7 @@ import { z } from "zod";
 import { SpendLedgerNames } from "./SpendLedger.names";
 
 export const spendLedgers = sqliteTable(SpendLedgerNames.sources.primary.table, {
+  /** The day the record is for, in UTC, written like 2026-01-31. */
   day: text(SpendLedgerNames.fields.day.column).notNull(),
   /** Whom the record is for: the whole site, one internet address or one visitor. */
   scope: text(SpendLedgerNames.fields.scope.column).notNull(),

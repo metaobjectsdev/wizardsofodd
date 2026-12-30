@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { convene, type CouncilEvent } from "../src/council/orchestrator";
-import { WIZARD_REGISTRY } from "../src/personas/generated/registry";
+import { GUILD } from "../src/personas/generated/guild";
 import type { WizardOutput } from "../src/db/generated/WizardOutput";
 
 const VALID_TAKE: WizardOutput = {
@@ -58,7 +58,7 @@ describe("structured outputs — retry/fallback contract", () => {
       question: "q?",
       apiKey: "test-key",
       fetchImpl,
-      registry: WIZARD_REGISTRY.slice(0, 1),
+      wizards: GUILD.slice(0, 1),
     })) {
       events.push(e);
     }
@@ -85,7 +85,7 @@ describe("structured outputs — retry/fallback contract", () => {
       question: "q?",
       apiKey: "test-key",
       fetchImpl,
-      registry: WIZARD_REGISTRY.slice(0, 1),
+      wizards: GUILD.slice(0, 1),
     })) {
       events.push(e);
     }
@@ -94,7 +94,7 @@ describe("structured outputs — retry/fallback contract", () => {
     expect(errEv?.event).toBe("error");
     if (errEv?.event === "error") {
       expect(errEv.data.reason).toBeTruthy();
-      expect(errEv.data.wizardId).toBe(WIZARD_REGISTRY[0]!.wizard.id);
+      expect(errEv.data.wizardId).toBe(GUILD[0]!.id);
     }
     // No wizard event emitted (only error)
     expect(events.find((e) => e.event === "wizard")).toBeUndefined();
@@ -115,7 +115,7 @@ describe("structured outputs — retry/fallback contract", () => {
       question: "q?",
       apiKey: "test-key",
       fetchImpl,
-      registry: WIZARD_REGISTRY.slice(0, 1),
+      wizards: GUILD.slice(0, 1),
     })) {
       events.push(e);
     }
@@ -146,7 +146,7 @@ describe("structured outputs — model and token budget come from the metadata",
       question: "q?",
       apiKey: "test-key",
       fetchImpl,
-      registry: WIZARD_REGISTRY.slice(0, 1),
+      wizards: GUILD.slice(0, 1),
     })) { /* drain */ }
     expect(sent.map((s) => s.tool)).toEqual(["emit_wizard_take", "emit_verdict"]);
     for (const s of sent) {

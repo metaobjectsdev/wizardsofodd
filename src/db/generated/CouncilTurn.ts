@@ -22,7 +22,9 @@ export const councilTurns = sqliteTable(CouncilTurnNames.sources.primary.table, 
    * @deprecated true
    */
   round: integer(CouncilTurnNames.fields.round.column).notNull().default(0),
+  /** The wizard's short name in lower case. The data file and the portrait are named after it. */
   wizardId: text(CouncilTurnNames.fields.wizardId.column).notNull(),
+  /** The wizard's name, without the title. */
   wizardName: text(CouncilTurnNames.fields.wizardName.column).notNull(),
   /** Whether the wizard answered or could not. */
   kind: text(CouncilTurnNames.fields.kind.column, { enum: ["wizard", "error"] as const }).notNull(),

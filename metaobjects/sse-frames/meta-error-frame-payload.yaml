@@ -14,4 +14,5 @@ metadata:
               extends: Wizard.name
           - field.string:
               name: reason
+              description: "The sentence the visitor reads instead of an answer."
               required: true

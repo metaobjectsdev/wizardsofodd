@@ -14,82 +14,10 @@ export function renderVerdictUser(payload: VerdictUserPayload, provider: Provide
   return render({ ref: "verdict/user", payload, format: "text", provider, verify: [{"name":"question"},{"name":"prior","fields":[{"name":"wizardId"},{"name":"wizardName"},{"name":"stance"},{"name":"takeMarkdown"},{"name":"oneLineSummary"},{"name":"confidence"}],"isArray":true}] });
 }
 
-export function renderBrikSystem(payload: WizardSystemPayload, provider: Provider): string {
-  return render({ ref: "wizards/brik-system", payload, format: "text", provider, verify: [{"name":"name"},{"name":"title"},{"name":"technique"},{"name":"hasRivals"},{"name":"rivals","fields":[{"name":"name"},{"name":"last"}],"isArray":true},{"name":"turnNumber"}] });
+export function renderWizardSystem(payload: WizardSystemPayload, provider: Provider): string {
+  return render({ ref: "wizards/system", payload, format: "text", provider, verify: [{"name":"name"},{"name":"title"},{"name":"technique"},{"name":"mastery"},{"name":"quirk"},{"name":"voice"},{"name":"method"},{"name":"refusal"},{"name":"closing"},{"name":"hasRivals"},{"name":"rivals","fields":[{"name":"name"},{"name":"last"}],"isArray":true},{"name":"turnNumber"}] });
 }
 
-export function renderBrikUser(payload: WizardUserPayload, provider: Provider): string {
-  return render({ ref: "wizards/brik-user", payload, format: "text", provider, verify: [{"name":"question"},{"name":"prior","fields":[{"name":"wizardId"},{"name":"wizardName"},{"name":"stance"},{"name":"takeMarkdown"},{"name":"oneLineSummary"},{"name":"confidence"}],"isArray":true},{"name":"hasPrior"},{"name":"sources","fields":[{"name":"title"},{"name":"url"},{"name":"snippet"}],"isArray":true},{"name":"hasSources"}] });
-}
-
-export function renderDominoSystem(payload: WizardSystemPayload, provider: Provider): string {
-  return render({ ref: "wizards/domino-system", payload, format: "text", provider, verify: [{"name":"name"},{"name":"title"},{"name":"technique"},{"name":"hasRivals"},{"name":"rivals","fields":[{"name":"name"},{"name":"last"}],"isArray":true},{"name":"turnNumber"}] });
-}
-
-export function renderDominoUser(payload: WizardUserPayload, provider: Provider): string {
-  return render({ ref: "wizards/domino-user", payload, format: "text", provider, verify: [{"name":"question"},{"name":"prior","fields":[{"name":"wizardId"},{"name":"wizardName"},{"name":"stance"},{"name":"takeMarkdown"},{"name":"oneLineSummary"},{"name":"confidence"}],"isArray":true},{"name":"hasPrior"},{"name":"sources","fields":[{"name":"title"},{"name":"url"},{"name":"snippet"}],"isArray":true},{"name":"hasSources"}] });
-}
-
-export function renderFabulaSystem(payload: WizardSystemPayload, provider: Provider): string {
-  return render({ ref: "wizards/fabula-system", payload, format: "text", provider, verify: [{"name":"name"},{"name":"title"},{"name":"technique"},{"name":"hasRivals"},{"name":"rivals","fields":[{"name":"name"},{"name":"last"}],"isArray":true},{"name":"turnNumber"}] });
-}
-
-export function renderFabulaUser(payload: WizardUserPayload, provider: Provider): string {
-  return render({ ref: "wizards/fabula-user", payload, format: "text", provider, verify: [{"name":"question"},{"name":"prior","fields":[{"name":"wizardId"},{"name":"wizardName"},{"name":"stance"},{"name":"takeMarkdown"},{"name":"oneLineSummary"},{"name":"confidence"}],"isArray":true},{"name":"hasPrior"},{"name":"sources","fields":[{"name":"title"},{"name":"url"},{"name":"snippet"}],"isArray":true},{"name":"hasSources"}] });
-}
-
-export function renderGrumbelSystem(payload: WizardSystemPayload, provider: Provider): string {
-  return render({ ref: "wizards/grumbel-system", payload, format: "text", provider, verify: [{"name":"name"},{"name":"title"},{"name":"technique"},{"name":"hasRivals"},{"name":"rivals","fields":[{"name":"name"},{"name":"last"}],"isArray":true},{"name":"turnNumber"}] });
-}
-
-export function renderGrumbelUser(payload: WizardUserPayload, provider: Provider): string {
-  return render({ ref: "wizards/grumbel-user", payload, format: "text", provider, verify: [{"name":"question"},{"name":"prior","fields":[{"name":"wizardId"},{"name":"wizardName"},{"name":"stance"},{"name":"takeMarkdown"},{"name":"oneLineSummary"},{"name":"confidence"}],"isArray":true},{"name":"hasPrior"},{"name":"sources","fields":[{"name":"title"},{"name":"url"},{"name":"snippet"}],"isArray":true},{"name":"hasSources"}] });
-}
-
-export function renderLorekeeperSystem(payload: WizardSystemPayload, provider: Provider): string {
-  return render({ ref: "wizards/lorekeeper-system", payload, format: "text", provider, verify: [{"name":"name"},{"name":"title"},{"name":"technique"},{"name":"hasRivals"},{"name":"rivals","fields":[{"name":"name"},{"name":"last"}],"isArray":true},{"name":"turnNumber"}] });
-}
-
-export function renderLorekeeperUser(payload: WizardUserPayload, provider: Provider): string {
-  return render({ ref: "wizards/lorekeeper-user", payload, format: "text", provider, verify: [{"name":"question"},{"name":"prior","fields":[{"name":"wizardId"},{"name":"wizardName"},{"name":"stance"},{"name":"takeMarkdown"},{"name":"oneLineSummary"},{"name":"confidence"}],"isArray":true},{"name":"hasPrior"},{"name":"sources","fields":[{"name":"title"},{"name":"url"},{"name":"snippet"}],"isArray":true},{"name":"hasSources"}] });
-}
-
-export function renderNixSystem(payload: WizardSystemPayload, provider: Provider): string {
-  return render({ ref: "wizards/nix-system", payload, format: "text", provider, verify: [{"name":"name"},{"name":"title"},{"name":"technique"},{"name":"hasRivals"},{"name":"rivals","fields":[{"name":"name"},{"name":"last"}],"isArray":true},{"name":"turnNumber"}] });
-}
-
-export function renderNixUser(payload: WizardUserPayload, provider: Provider): string {
-  return render({ ref: "wizards/nix-user", payload, format: "text", provider, verify: [{"name":"question"},{"name":"prior","fields":[{"name":"wizardId"},{"name":"wizardName"},{"name":"stance"},{"name":"takeMarkdown"},{"name":"oneLineSummary"},{"name":"confidence"}],"isArray":true},{"name":"hasPrior"},{"name":"sources","fields":[{"name":"title"},{"name":"url"},{"name":"snippet"}],"isArray":true},{"name":"hasSources"}] });
-}
-
-export function renderOzzimandiasSystem(payload: WizardSystemPayload, provider: Provider): string {
-  return render({ ref: "wizards/ozzimandias-system", payload, format: "text", provider, verify: [{"name":"name"},{"name":"title"},{"name":"technique"},{"name":"hasRivals"},{"name":"rivals","fields":[{"name":"name"},{"name":"last"}],"isArray":true},{"name":"turnNumber"}] });
-}
-
-export function renderOzzimandiasUser(payload: WizardUserPayload, provider: Provider): string {
-  return render({ ref: "wizards/ozzimandias-user", payload, format: "text", provider, verify: [{"name":"question"},{"name":"prior","fields":[{"name":"wizardId"},{"name":"wizardName"},{"name":"stance"},{"name":"takeMarkdown"},{"name":"oneLineSummary"},{"name":"confidence"}],"isArray":true},{"name":"hasPrior"},{"name":"sources","fields":[{"name":"title"},{"name":"url"},{"name":"snippet"}],"isArray":true},{"name":"hasSources"}] });
-}
-
-export function renderPibSystem(payload: WizardSystemPayload, provider: Provider): string {
-  return render({ ref: "wizards/pib-system", payload, format: "text", provider, verify: [{"name":"name"},{"name":"title"},{"name":"technique"},{"name":"hasRivals"},{"name":"rivals","fields":[{"name":"name"},{"name":"last"}],"isArray":true},{"name":"turnNumber"}] });
-}
-
-export function renderPibUser(payload: WizardUserPayload, provider: Provider): string {
-  return render({ ref: "wizards/pib-user", payload, format: "text", provider, verify: [{"name":"question"},{"name":"prior","fields":[{"name":"wizardId"},{"name":"wizardName"},{"name":"stance"},{"name":"takeMarkdown"},{"name":"oneLineSummary"},{"name":"confidence"}],"isArray":true},{"name":"hasPrior"},{"name":"sources","fields":[{"name":"title"},{"name":"url"},{"name":"snippet"}],"isArray":true},{"name":"hasSources"}] });
-}
-
-export function renderTallySystem(payload: WizardSystemPayload, provider: Provider): string {
-  return render({ ref: "wizards/tally-system", payload, format: "text", provider, verify: [{"name":"name"},{"name":"title"},{"name":"technique"},{"name":"hasRivals"},{"name":"rivals","fields":[{"name":"name"},{"name":"last"}],"isArray":true},{"name":"turnNumber"}] });
-}
-
-export function renderTallyUser(payload: WizardUserPayload, provider: Provider): string {
-  return render({ ref: "wizards/tally-user", payload, format: "text", provider, verify: [{"name":"question"},{"name":"prior","fields":[{"name":"wizardId"},{"name":"wizardName"},{"name":"stance"},{"name":"takeMarkdown"},{"name":"oneLineSummary"},{"name":"confidence"}],"isArray":true},{"name":"hasPrior"},{"name":"sources","fields":[{"name":"title"},{"name":"url"},{"name":"snippet"}],"isArray":true},{"name":"hasSources"}] });
-}
-
-export function renderVexilSystem(payload: WizardSystemPayload, provider: Provider): string {
-  return render({ ref: "wizards/vexil-system", payload, format: "text", provider, verify: [{"name":"name"},{"name":"title"},{"name":"technique"},{"name":"hasRivals"},{"name":"rivals","fields":[{"name":"name"},{"name":"last"}],"isArray":true},{"name":"turnNumber"}] });
-}
-
-export function renderVexilUser(payload: WizardUserPayload, provider: Provider): string {
-  return render({ ref: "wizards/vexil-user", payload, format: "text", provider, verify: [{"name":"question"},{"name":"prior","fields":[{"name":"wizardId"},{"name":"wizardName"},{"name":"stance"},{"name":"takeMarkdown"},{"name":"oneLineSummary"},{"name":"confidence"}],"isArray":true},{"name":"hasPrior"},{"name":"sources","fields":[{"name":"title"},{"name":"url"},{"name":"snippet"}],"isArray":true},{"name":"hasSources"}] });
+export function renderWizardUser(payload: WizardUserPayload, provider: Provider): string {
+  return render({ ref: "wizards/user", payload, format: "text", provider, verify: [{"name":"question"},{"name":"prior","fields":[{"name":"wizardId"},{"name":"wizardName"},{"name":"stance"},{"name":"takeMarkdown"},{"name":"oneLineSummary"},{"name":"confidence"}],"isArray":true},{"name":"hasPrior"},{"name":"sources","fields":[{"name":"title"},{"name":"url"},{"name":"snippet"}],"isArray":true},{"name":"hasSources"}] });
 }

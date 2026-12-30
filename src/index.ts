@@ -1,8 +1,8 @@
 import type { Context } from "hono";
 import { Hono } from "hono";
 import { convene } from "./council/orchestrator";
-import { selectRegistry } from "./council/registry-selection";
-import { WIZARD_REGISTRY } from "./personas/generated/registry";
+import { selectRoster } from "./council/roster-selection";
+import { GUILD } from "./personas/generated/guild";
 import { search } from "./llm/web-search";
 import { verifyTurnstile } from "./middleware/turnstile";
 import { blockIp, closedState, hashIp, isBlocked } from "./spend/controls";
@@ -161,13 +161,13 @@ app.post("/api/council", async (c) => {
   }
 
   const limits = readLimits(c.env);
-  const registry = selectRegistry(WIZARD_REGISTRY, wizardIds);
-  if (registry.length > limits.wizardsPerCouncil) {
+  const roster = selectRoster(GUILD, wizardIds);
+  if (roster.length > limits.wizardsPerCouncil) {
     return c.json({ error: `The council table seats ${limits.wizardsPerCouncil} wizards at most. Send some home.` }, 400);
   }
 
   const db = getDb(c.env);
-  const gate = await runGates(c, db, limits, registry.length, cfTurnstileToken);
+  const gate = await runGates(c, db, limits, roster.length, cfTurnstileToken);
   if (!gate.ok) return gate.response;
   const { visitorId, setCookie, admission } = gate;
 
@@ -199,7 +199,7 @@ app.post("/api/council", async (c) => {
         searchApiToken: c.env.SEARCH_API_TOKEN,
       });
       let ordinal = 0;
-      for await (const frame of convene({ question, apiKey, search: searchClient, registry, budget })) {
+      for await (const frame of convene({ question, apiKey, search: searchClient, wizards: roster, budget })) {
         // Persist first, then forward the same frame to the client.
         if (frame.event === COUNCIL_EVENTS.wizard) {
           await recordWizardTurn(db, slug, { ordinal: ++ordinal, ...frame.data });

@@ -12,6 +12,7 @@ metadata:
         children:
           - field.object:
               name: roster
+              description: "The wizards who were asked to answer, in speaking order."
               objectRef: RosterLens
               isArray: true
               required: true

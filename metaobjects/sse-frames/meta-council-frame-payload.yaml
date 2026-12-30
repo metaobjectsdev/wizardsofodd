@@ -8,4 +8,5 @@ metadata:
         children:
           - field.string:
               name: id
+              description: "The short code of the council."
               required: true

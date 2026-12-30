@@ -10,5 +10,6 @@ metadata:
               extends: CouncilRequest.question
           - field.object:
               name: prior
+              description: "The answers the wizards gave. A wizard who could not answer is left out."
               objectRef: TurnLens
               isArray: true

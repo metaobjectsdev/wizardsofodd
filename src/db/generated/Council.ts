@@ -15,6 +15,7 @@ export const councils = sqliteTable(CouncilNames.sources.primary.table, {
   id: text(CouncilNames.fields.id.column).primaryKey(),
   /** The random id kept in the visitor's browser cookie. */
   visitorId: text(CouncilNames.fields.visitorId.column).notNull(),
+  /** What the visitor asks the Guild. */
   question: text(CouncilNames.fields.question.column).notNull(),
   /** How far a council has got: waiting for its first turn, under way, finished or broken off. */
   status: text(CouncilNames.fields.status.column, { enum: ["pending", "partial", "complete", "error"] as const }).notNull(),
@@ -34,7 +35,9 @@ export const councils = sqliteTable(CouncilNames.sources.primary.table, {
   verdictSplits: text(CouncilNames.fields.verdictSplits.column, { mode: "json" }).$type<string[]>(),
   /** A reminder to check important facts before acting on them. */
   verdictVerifyNote: text(CouncilNames.fields.verdictVerifyNote.column),
+  /** When the council was opened, in milliseconds since 1970. */
   createdAt: integer(CouncilNames.fields.createdAt.column).notNull(),
+  /** When the council ended, with a verdict or broken off, in milliseconds since 1970. Empty until then. */
   completedAt: integer(CouncilNames.fields.completedAt.column),
   /** A shortened fingerprint of the asker's internet address, never the address itself. */
   ipHash: text(CouncilNames.fields.ipHash.column),

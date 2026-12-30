@@ -15,5 +15,6 @@ metadata:
               extends: Wizard.name
           - field.object:
               name: take
+              description: "The wizard's answer in full."
               objectRef: WizardOutput
               required: true

@@ -86,7 +86,7 @@ metadata:
               statement: "Every wizard answers with their own way of thinking, not only their own voice"
               counterexample: "Two wizards who are given the same instructions under different names"
               description: "The promise is what each wizard is told to do; how well the model follows it is not measured."
-              implementedBy: ["wizardsofodd::Wizard", "wizardsofodd::brikSystem", "wizardsofodd::dominoSystem", "wizardsofodd::fabulaSystem", "wizardsofodd::grumbelSystem", "wizardsofodd::lorekeeperSystem", "wizardsofodd::nixSystem", "wizardsofodd::ozzimandiasSystem", "wizardsofodd::pibSystem", "wizardsofodd::tallySystem", "wizardsofodd::vexilSystem"]
+              implementedBy: ["wizardsofodd::Wizard", "wizardsofodd::wizardSystem"]
               notes: "Proven by test/prompts.test.ts 'wizard system prompt includes the persona's technique name and instructions'; test/prompts.test.ts 'wizard system prompt takes name, title and technique from the wizard data'."
           - requirement.functional:
               name: WizardsHearEachOther
@@ -212,8 +212,8 @@ metadata:
               status: live
               statement: "Without sources, the Lorekeeper says that the library cannot be reached instead of citing a source as checked"
               counterexample: "A citation from memory that is presented as a source just found"
-              implementedBy: ["wizardsofodd::lorekeeperSystem"]
-              notes: "No test proves this. The instruction is in data/templates/wizards/lorekeeper-system.mustache; no test looks for it or for the resulting answer."
+              implementedBy: ["wizardsofodd::Wizard", "wizardsofodd::wizardSystem"]
+              notes: "No test proves this. The instruction is the method in data/wizards/lorekeeper.yaml; no test looks for it or for the resulting answer."
           - requirement.functional:
               name: SourcesShown
               title: "Sources are shown"

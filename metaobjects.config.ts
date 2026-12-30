@@ -10,7 +10,6 @@ import { barrel, docsSiteFile, entityFile, namesFile, promptRender } from "@meta
 import { compositionLoaders } from "./codegen/generators/composition-loaders";
 import { mustacheTemplates } from "./src/codegen/mustache-templates-generator";
 import { wizardData } from "./src/codegen/wizard-data-generator";
-import { wizardRegistry } from "./src/codegen/wizard-registry-generator";
 import { structuredCompletion } from "./src/codegen/structured-completion-generator";
 import { sseFrames } from "./src/codegen/sse-frames-generator";
 import { lineageMappers } from "./src/codegen/lineage-mappers-generator";
@@ -97,8 +96,7 @@ export default defineConfig({
     // Custom generators for instance data + project-local subtypes. Each declares
     // its own `target` internally (it emits to exactly one home).
     mustacheTemplates(), // → render target (templates.ts)
-    wizardData(), // → personas target (wizards.ts)
-    wizardRegistry(), // → personas target (registry.ts)
+    wizardData(), // → personas target (wizards.ts, guild.ts)
     structuredCompletion(), // → llm target (toolcalls.ts)
     sseFrames(), // → web target (council-frames.ts)
     // Field-lineage mappers (→ default target, <Target>.lineage.ts): the copies

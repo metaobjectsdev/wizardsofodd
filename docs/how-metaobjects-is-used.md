@@ -69,7 +69,7 @@ drift gate fails across all of it at once — the money shot in the [README](../
    (custom) inlines the `.mustache` files into `src/render/generated/templates.ts` so the
    Worker — which has no filesystem — can resolve them via an `InMemoryProvider`.
 4. **Compose** — [`src/council/prompts.ts`](../src/council/prompts.ts) is the seam where the
-   generated handles meet hand-written composition. A byte-equivalence snapshot test pins the
+   generated handles meet hand-written composition. A byte-exact snapshot test pins the
    rendered output.
 5. **Tool call** — `template.toolcall` + `structuredCompletion` generate `callEmitWizardTake` /
    `callEmitVerdict`: try → retry-with-stricter-reminder → optional typed fallback.
@@ -91,7 +91,7 @@ project's own vocabulary, strict-provenance-clean (ADR-0023):
   `registry.extend`. The structured fallback payload rides the registered `attr.properties` bag
   (an undeclared `@fallback` would fail load under strict provenance — `ERR_UNKNOWN_ATTR`).
 
-The custom generators (`sseFrames`, `structuredCompletion`, `wizardRegistry`, `lineageMappers`,
+The custom generators (`sseFrames`, `structuredCompletion`, `lineageMappers`,
 plus `mustacheTemplates` + `wizardData`) implement the same `Generator` interface as the
 built-ins, each writing under a target `outDir` so the drift gate covers their output.
 
@@ -153,7 +153,7 @@ was checked against), and says so in its header:
 | `sseFrames` | `council-frames.ts` | `template.streamFrame` is project-local vocabulary |
 | `lineageMappers` | `*.lineage.ts` copies along field `extends` | no shipped generator maps between related objects |
 | `mustacheTemplates` | `templates.ts`, the template text inlined for a Worker | shipped render handles resolve text through a provider at runtime |
-| `wizardData`, `wizardRegistry` | the typed roster and its render registry | they read instance data under `data/`, which shipped generators never read |
+| `wizardData` | the typed roster: one list for the page, one with the text for the model | it reads instance data under `data/`, which shipped generators never read |
 
 The cost test the audit applies (authored lines against emitted lines) fails for most of these:
 they are larger than what they emit. They stay because the point is drift protection, not

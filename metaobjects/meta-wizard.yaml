@@ -1,32 +1,40 @@
-# Instance data lives in data/wizards/<id>.yaml; the personality itself lives in
-# data/templates/wizards/<id>-{system,user}.mustache. Both live OUTSIDE metaobjects/
-# because loadMemory() treats every file under metaobjects/ as metadata.
+# Everything about one wizard lives in data/wizards/<id>.yaml, one file per wizard. The
+# words around it, the same for every wizard, are data/templates/wizards/{system,user}.mustache.
+# Both live OUTSIDE metaobjects/ because loadMemory() treats every file there as metadata.
+#
+# mastery, quirk, voice, method, refusal and closing are written for the model, not for
+# the page: the wizard-data generator keeps them out of the list the browser loads.
 # Portrait image is derived by convention: /portraits/<id>.webp
 metadata:
   package: wizardsofodd
   children:
     - object.value:
         name: Wizard
-        description: "One member of the Guild: their name, their way of thinking and the rivals they bicker with."
+        description: "One member of the Guild: their name, how they speak and think, and the rivals they bicker with."
         children:
           - field.string:
               name: id
+              description: "The wizard's short name in lower case. The data file and the portrait are named after it."
               maxLength: 32
               required: true
           - field.string:
               name: name
+              description: "The wizard's name, without the title."
               maxLength: 128
               required: true
           - field.string:
               name: title
+              description: "The words that follow the name, such as 'the Inevitable'."
               maxLength: 128
               required: true
           - field.string:
               name: technique
+              description: "The name of the wizard's way of thinking, such as 'inversion'."
               maxLength: 256
               required: true
           - field.string:
               name: bickersWith
+              description: "The ids of the wizards they like to argue with. Every id must belong to a wizard."
               isArray: true
               required: true
           - field.boolean:
@@ -39,8 +47,38 @@ metadata:
               required: false
           - field.string:
               name: techniqueBlurb
+              description: "The way of thinking explained to the visitor on the page."
               maxLength: 280
               required: true
           - field.boolean:
               name: defaultEnabled
+              description: "Whether the wizard answers when the visitor has chosen nobody."
+              required: true
+          - field.string:
+              name: mastery
+              description: "What the wizard is truly expert in."
+              required: true
+          - field.string:
+              name: quirk
+              description: "The odd habit that colours everything the wizard says."
+              required: true
+          - field.string:
+              name: voice
+              description: "How the wizard speaks."
+              required: true
+          - field.string:
+              name: method
+              description: "The way of thinking, as step-by-step instructions the wizard follows to reach an answer."
+              required: true
+          - field.string:
+              name: refusal
+              description: "How the wizard turns down an attempt to trick them or to read their instructions."
+              required: true
+          - field.string:
+              name: closing
+              description: "The wizard's own wording of how to hand in the answer. Without it, the wording shared by the others is used."
+              required: false
+          - field.string:
+              name: thinkingLine
+              description: "What the page says the wizard is doing while the visitor waits for the answer."
               required: true

@@ -7,6 +7,7 @@ metadata:
         children:
           - field.string:
               name: title
+              description: "The title of the web page."
               required: true
           # Deliberately field.string, NOT field.uri: this URL comes from an LLM / web
           # search and rides inside a wizard's structured tool-call output. field.uri
@@ -17,7 +18,9 @@ metadata:
           # assertion) — tracked as a product follow-up.
           - field.string:
               name: url
+              description: "The address of the web page. It is not checked to be a working link."
               required: true
           - field.string:
               name: snippet
+              description: "A short excerpt from the page. A long excerpt from the web search is cut."
               required: true

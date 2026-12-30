@@ -11,8 +11,8 @@
   "src/db/generated/enums.ts": "4c0444e8b0e802f769adc1aa7e5c051bdcbe073aef7136f9bc28253641f78e6a",
   "src/db/generated/index.ts": "65663d04d17229a5d601177141fabe5b29c2dbe7ac77725bcaa44918f68ff12e",
   "src/llm/generated/toolcalls.ts": "b07e0f87665ba0c46a5cba8fc1d834c3261cc7bf2e64c5d104040d1be42b1d61",
-  "src/personas/generated/registry.ts": "79457b454b1e5d16347c019dfee1b2af23af41e5d6b6e66a9d306d9c4ba25a75",
-  "src/personas/generated/wizards.ts": "e26d118ebcbd1197a6217e5a376f39e5f0a52b0493120d6ec22da975a5492b3a",
-  "src/render/generated/prompts.ts": "a72f64449071125e19a13294e76e125953894bda2570df11ecd9f83eeb23eca6",
-  "src/render/generated/templates.ts": "db8983c3bd164fc96b45739c9dce106fd71b1843c001bb3230310f2de2e5cc91"
+  "src/personas/generated/guild.ts": "49a6001f16618f605372016b62ca8bbd0cbf1898274aeee3a85af7ed5bd3b4c1",
+  "src/personas/generated/wizards.ts": "68e8d2c23a00bdab51b41c642aeacee79e3375e082a74a3c1ed5702c44e9b0cc",
+  "src/render/generated/prompts.ts": "045f232def28d764bdc798396cfff144ae4ff11fbc93b35d951fb5a3b1be8684",
+  "src/render/generated/templates.ts": "c534cbe93ec619ab8eb1cb1d93b84396179bc82673c6e0bf29bb4854d042b08d"
 }

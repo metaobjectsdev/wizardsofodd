@@ -16,6 +16,7 @@ metadata:
               table: spend_ledger
           - field.string:
               name: day              # UTC, YYYY-MM-DD
+              description: "The day the record is for, in UTC, written like 2026-01-31."
               maxLength: 10
               required: true
           - field.string:

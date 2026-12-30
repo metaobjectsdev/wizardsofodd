@@ -8,5 +8,6 @@ metadata:
         children:
           - field.object:
               name: verdict
+              description: "The Clerk's verdict in full."
               objectRef: VerdictOutput
               required: true
