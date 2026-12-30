@@ -121,7 +121,7 @@ metadata:
               statement: "The verdict reminds the visitor to check important facts before acting on them"
               counterexample: "A verdict on a serious question without a reminder to check the facts"
               implementedBy: ["wizardsofodd::VerdictOutput.verifyNote"]
-              notes: "The Clerk is told to write the reminder, and test/web/VerdictCard.test.tsx 'renders the agree/split map and verify note when present' proves that it is shown when it is there. The gap: the field is optional, so a verdict without it is accepted (test/verdict-output-schema.test.ts 'accepts a verdict WITHOUT the new fields (they are optional)')."
+              notes: "The Clerk is told to write the reminder, and test/web/VerdictCard.test.tsx 'renders the agree/split map and verify note when present' proves that it is shown when it is there. The gap: the field is declared optional (required: false in metaobjects/meta-verdict-output.yaml), so a verdict without it is accepted."
     - requirement.functional:
         name: HonestFailure
         title: "When something goes wrong"
