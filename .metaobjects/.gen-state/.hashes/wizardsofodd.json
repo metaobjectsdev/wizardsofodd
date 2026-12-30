@@ -72,7 +72,7 @@
   },
   "src/db/generated/SpendLedger.names.ts": "7085b2323849aa35ba43cb1bb8aa09ab6f68184fb445580f4684248df6a69f8c",
   "src/db/generated/SpendLedger.ts": {
-    "hash": "d0e15f8c4eabe4f27fb8e4db25314fb4ee22a9ee6e69f5cbe2729a2cd6ef0dca",
+    "hash": "34dbe29f2d9655a5787ce879bfc56c8dde698c805dd38a08c461312402c282b1",
     "generatedBy": "entity-file",
     "sourceNode": "wizardsofodd::SpendLedger"
   },

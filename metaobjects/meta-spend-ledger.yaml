@@ -10,7 +10,7 @@ metadata:
   children:
     - object.entity:
         name: SpendLedger
-        description: "The daily record of councils held, money spent and failed bot checks, kept for the whole site, for each internet address and for each visitor. The limits are checked against it."
+        description: "The daily record of councils let in and money spent, kept for the whole site, for each internet address and for each visitor, with the failed bot checks of each address. The limits are checked against it."
         children:
           - source.rdb:
               table: spend_ledger
