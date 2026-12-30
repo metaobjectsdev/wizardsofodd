@@ -5,11 +5,13 @@
 import { z } from "zod";
 import { type TurnLens, TurnLensInsertSchema } from "./TurnLens";
 
+/** What the Clerk is given to judge: the visitor's question and what the wizards said. */
 export interface VerdictUserPayload {
   question: string;
   prior?: TurnLens[] | undefined;
 }
 
+/** What the Clerk is given to judge: the visitor's question and what the wizards said. */
 export const VerdictUserPayloadInsertSchema = z.object({
   question: z.string().min(1).max(600),
   prior: z.array(TurnLensInsertSchema).optional(),

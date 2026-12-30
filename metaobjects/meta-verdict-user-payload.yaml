@@ -1,9 +1,9 @@
-# Payload for the Clerk's verdict user prompt.
 metadata:
   package: wizardsofodd
   children:
     - object.value:
         name: VerdictUserPayload
+        description: "What the Clerk is given to judge: the visitor's question and what the wizards said."
         children:
           - field.string:
               name: question

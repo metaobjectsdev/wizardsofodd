@@ -1,18 +1,19 @@
-# RivalLens — one rival wizard's display name for the "You tend to bicker
-# with…" line, plus a `last` flag. Mustache is logic-less and cannot insert a
-# separator between iterated items, so the system template joins the list with
-# ", " itself via {{^last}}, {{/last}}. Modelling the separator as a per-item
-# flag keeps the comma-joining prose IN the template (visible to `meta verify`)
-# instead of a code-side string builder — replaces the old rivalNamesJoined.
+# Mustache is logic-less and cannot insert a separator between iterated items, so
+# the "You tend to bicker with…" line joins the list with ", " itself via
+# {{^last}}, {{/last}}. Modelling the separator as a per-item flag keeps the
+# comma-joining prose IN the template (visible to `meta verify`) instead of a
+# code-side string builder — replaces the old rivalNamesJoined.
 metadata:
   package: wizardsofodd
   children:
     - object.value:
         name: RivalLens
+        description: "The name of one rival, as a wizard's instructions list the wizards they tend to bicker with."
         children:
           - field.string:
               name: name
               extends: Wizard.name
           - field.boolean:
               name: last
+              description: "True for the last name in the list, so that no comma follows it."
               required: true

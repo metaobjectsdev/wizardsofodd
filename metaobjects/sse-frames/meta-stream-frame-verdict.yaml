@@ -1,9 +1,8 @@
-# template.streamFrame — the SSE `verdict` event.
-# Emitted last (before `done`); carries the Clerk's synthesized verdict.
 metadata:
   package: wizardsofodd
   children:
     - template.streamFrame:
         name: verdictFrame
+        description: "The message that brings the verdict to the visitor's page, after the last wizard."
         eventName: verdict
         payloadRef: VerdictFramePayload

@@ -1,6 +1,6 @@
-# SharedCouncil — the PUBLIC view of a council, served as `council` by
-# GET /c/:slug.json. Its field set IS the exposure: each field descends from the
-# Council column it publishes, and the lineage-mappers generator emits the copy
+# Served as `council` by GET /c/:slug.json. The field set of this object IS the
+# exposure: each field descends from the Council column it publishes, and the
+# lineage-mappers generator emits the copy
 # (src/db/generated/SharedCouncil.lineage.ts). A Council column that is not
 # declared here is never served — visitorId (the rate-limit cookie id) stays
 # private, and a new column stays hidden until someone adds it here on purpose.
@@ -15,6 +15,7 @@ metadata:
   children:
     - object.value:
         name: SharedCouncil
+        description: "What anyone with the share link can read about a council: the question, how far it got, the verdict and the time. It never says who asked."
         children:
           - field.string:
               name: id

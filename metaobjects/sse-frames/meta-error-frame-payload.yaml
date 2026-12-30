@@ -1,11 +1,10 @@
-# Envelope value-object carried by the SSE `error` event.
-# Emitted when a wizard's structured response failed to parse — the council
-# continues with the remaining wizards.
+# Carried by the SSE `error` event.
 metadata:
   package: wizardsofodd
   children:
     - object.value:
         name: ErrorFramePayload
+        description: "Which wizard could not answer, and the reason the visitor reads. If the whole council breaks off, it names the Guild instead of a wizard."
         children:
           - field.string:
               name: wizardId

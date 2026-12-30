@@ -1,10 +1,9 @@
-# template.streamFrame — the SSE `done` event.
-# Terminal frame the orchestrator emits in its `finally` block so clients
-# can distinguish a clean stream close from a connection drop mid-stream.
+# Emitted by the Worker in its `finally` block (src/index.ts).
 metadata:
   package: wizardsofodd
   children:
     - template.streamFrame:
         name: doneFrame
+        description: "The last message of a council, sent even after a failure. It tells the page that nothing more will come."
         eventName: done
         payloadRef: DoneFramePayload

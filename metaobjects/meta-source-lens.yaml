@@ -1,10 +1,9 @@
-# SourceLens — one search citation, used by Lorekeeper's RAG flow today
-# and by WizardOutput.citations in Phase O.
 metadata:
   package: wizardsofodd
   children:
     - object.value:
         name: SourceLens
+        description: "One web source: its title, its address and a short excerpt. The wizards receive sources from the web search and can cite them in an answer."
         children:
           - field.string:
               name: title

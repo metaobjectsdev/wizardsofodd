@@ -1,6 +1,4 @@
-# WizardOutput — the typed shape each wizard emits via Anthropic tool_use.
-# takeMarkdown is the free-form prose users actually read; the rest is
-# structured signal for the Clerk's verdict synthesis.
+# Emitted via Anthropic tool_use.
 #
 # This one object.value fans out to: src/db/generated/WizardOutput.ts (Zod), the
 # render payload in src/render/generated/prompts.ts, the emit_wizard_take tool
@@ -12,6 +10,7 @@ metadata:
   children:
     - object.value:
         name: WizardOutput
+        description: "One wizard's answer: a position, a short text, a one-line summary, the main points, how sure the wizard is and any sources cited."
         children:
           - field.enum:
               name: stance
@@ -19,13 +18,16 @@ metadata:
               required: true
           - field.string:
               name: takeMarkdown
+              description: "The text the visitor reads."
               required: true
           - field.string:
               name: oneLineSummary
+              description: "The answer in one line."
               maxLength: 140
               required: true
           - field.float:
               name: confidence
+              description: "How sure the wizard is, from 0 to 1."
               required: true
               # The prompts promise a 0–1 calibration; enforce it so a model that
               # returns e.g. 87 fails validation (and retries) instead of the
@@ -36,10 +38,12 @@ metadata:
                     max: 1
           - field.string:
               name: keyClaims
+              description: "The main points of the answer."
               isArray: true
               required: true
           - field.object:
               name: citations
+              description: "The web sources the answer cites."
               objectRef: SourceLens
               isArray: true
               required: false

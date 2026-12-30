@@ -1,10 +1,8 @@
-# template.streamFrame — the SSE `error` event.
-# Emitted when a wizard's structured response failed to parse twice; the
-# council continues with the remaining wizards.
 metadata:
   package: wizardsofodd
   children:
     - template.streamFrame:
         name: errorFrame
+        description: "The message that says a wizard could not answer; the others still get their turn. It is also sent when the whole council breaks off."
         eventName: error
         payloadRef: ErrorFramePayload

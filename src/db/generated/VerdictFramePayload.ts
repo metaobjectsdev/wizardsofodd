@@ -5,10 +5,12 @@
 import { z } from "zod";
 import { type VerdictOutput, VerdictOutputInsertSchema } from "./VerdictOutput";
 
+/** The verdict, as it is sent to the visitor's page. */
 export interface VerdictFramePayload {
   verdict: VerdictOutput;
 }
 
+/** The verdict, as it is sent to the visitor's page. */
 export const VerdictFramePayloadInsertSchema = z.object({
   verdict: VerdictOutputInsertSchema,
 });

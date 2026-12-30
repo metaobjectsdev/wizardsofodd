@@ -1,11 +1,10 @@
-# Envelope value-object carried by the SSE `council` event.
-# First frame in the stream — announces the share slug so the client can
-# build the share URL the moment the council starts running.
+# Carried by the SSE `council` event.
 metadata:
   package: wizardsofodd
   children:
     - object.value:
         name: CouncilFramePayload
+        description: "The short code of the council that has just begun. The page builds the share link from it."
         children:
           - field.string:
               name: id

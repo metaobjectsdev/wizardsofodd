@@ -1,4 +1,3 @@
-# Wizard — identity + behavior policy for one persona.
 # Instance data lives in data/wizards/<id>.yaml; the personality itself lives in
 # data/templates/wizards/<id>-{system,user}.mustache. Both live OUTSIDE metaobjects/
 # because loadMemory() treats every file under metaobjects/ as metadata.
@@ -8,6 +7,7 @@ metadata:
   children:
     - object.value:
         name: Wizard
+        description: "One member of the Guild: their name, their way of thinking and the rivals they bicker with."
         children:
           - field.string:
               name: id
@@ -31,9 +31,11 @@ metadata:
               required: true
           - field.boolean:
               name: usesSearch
+              description: "Marks the wizard whose way of thinking is to cite web sources. Every wizard is given the sources."
               required: true
           - field.int:
               name: order
+              description: "The wizard's place in the speaking order."
               required: false
           - field.string:
               name: techniqueBlurb

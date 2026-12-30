@@ -1,5 +1,3 @@
-# template.toolcall for the emit_wizard_take Anthropic tool-call wrapper.
-#
 # Recognized by the wizardsofoddProvider (src/codegen/wizardsofodd-provider.ts)
 # which registers the template.toolcall subtype. The structured-completion
 # generator walks every template.toolcall node and emits one typed
@@ -14,6 +12,7 @@ metadata:
   children:
     - template.toolcall:
         name: emitWizardTake
+        description: "The form a wizard fills in to answer. If it comes back wrong twice, the council goes on without that wizard."
         toolName: emit_wizard_take
         payloadRef: WizardOutput
         # The request the generated wrapper sends: model id and max_tokens.

@@ -7,6 +7,7 @@ metadata:
   children:
     - requirement.functional:
         name: AskingTheGuild
+        description: "How a question gets to the wizards: what a visitor needs in order to ask, how long a question may be and who sits at the table."
         title: "Asking the Guild"
         level: 3
         status: live
@@ -61,6 +62,7 @@ metadata:
               notes: "Proven by test/spend-guard.test.ts 'refuses more wizards than the configured maximum'; test/web/useWizardSelection.test.tsx 'never seats more than the server allows, by toggling or from storage'."
     - requirement.functional:
         name: CouncilAnswer
+        description: "What a visitor gets back: each wizard's own view, then the Clerk's verdict on all of them."
         title: "What an answer contains"
         level: 3
         status: live
@@ -124,6 +126,7 @@ metadata:
               notes: "The Clerk is told to write the reminder, and test/web/VerdictCard.test.tsx 'renders the agree/split map and verify note when present' proves that it is shown when it is there. The gap: the field is declared optional (required: false in metaobjects/meta-verdict-output.yaml), so a verdict without it is accepted."
     - requirement.functional:
         name: HonestFailure
+        description: "What a visitor sees when a wizard, the Clerk or the site itself cannot go on."
         title: "When something goes wrong"
         level: 3
         status: live
@@ -177,6 +180,7 @@ metadata:
               notes: "No test proves this. docs/architecture.md (Graceful degradation) states it, and the checks in src/index.ts end the request on an error. test/spend-guard.test.ts 'stops when a charge cannot be recorded' covers only a failure after a council has begun."
     - requirement.functional:
         name: WebSearch
+        description: "How the wizards come by their sources, and what they do without them."
         title: "Web search"
         level: 3
         status: live
@@ -221,6 +225,7 @@ metadata:
               notes: "Proven by test/web/WizardCard.test.tsx 'renders citations when present'."
     - requirement.functional:
         name: DailyLimits
+        description: "How many questions fit in a day, for one visitor, for one address and for everyone together."
         title: "Daily limits"
         level: 3
         status: live
@@ -275,6 +280,7 @@ metadata:
               notes: "Proven by test/council-endpoint.test.ts 'returns 429 once the per-IP daily limit is exhausted'; test/web/useCouncilStream.test.tsx 'shows the API's own refusal message for a 429, not the HTTP status'."
     - requirement.functional:
         name: SpendingCaps
+        description: "How much money answers may cost, and what stops the site before it costs more."
         title: "Spending caps"
         level: 3
         status: live
@@ -349,6 +355,7 @@ metadata:
               notes: "No test proves that the remaining answers are skipped. test/spend-guard.test.ts 'stops paying once the visitor has gone' checks only that the council ends, holds no money back and is charged for the calls it made. The stop itself is in src/index.ts."
     - requirement.functional:
         name: BotCheck
+        description: "The check each question has to pass, and what happens to an address that keeps failing it."
         title: "Bot check"
         level: 3
         status: live
@@ -384,6 +391,7 @@ metadata:
               notes: "Proven by test/spend-guard.test.ts 'blocks an address for a week after its third failed Turnstile check'; test/spend-guard.test.ts 'refuses a blocked address before Turnstile is checked'."
     - requirement.functional:
         name: SharingAndPrivacy
+        description: "What others see when a council is shared, and what stays hidden about the person who asked."
         title: "Sharing and privacy"
         level: 3
         status: live

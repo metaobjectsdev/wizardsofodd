@@ -4,10 +4,12 @@
 
 import { z } from "zod";
 
+/** The sign that a council's messages have ended, so that the page can tell an ending from a lost connection. */
 export interface DoneFramePayload {
   ok: boolean;
 }
 
+/** The sign that a council's messages have ended, so that the page can tell an ending from a lost connection. */
 export const DoneFramePayloadInsertSchema = z.object({
   ok: z.boolean(),
 });

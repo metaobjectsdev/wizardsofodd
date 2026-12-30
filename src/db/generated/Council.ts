@@ -11,21 +11,34 @@ import { type Dissent, DissentInsertSchema } from "./Dissent";
 import { CouncilStatusEnum, EvidenceGradeEnum, GuildVerdictEnum } from "./enums";
 
 export const councils = sqliteTable(CouncilNames.sources.primary.table, {
+  /** The short code that names a council in its share link. It leaves out letters and digits that look alike. */
   id: text(CouncilNames.fields.id.column).primaryKey(),
+  /** The random id kept in the visitor's browser cookie. */
   visitorId: text(CouncilNames.fields.visitorId.column).notNull(),
   question: text(CouncilNames.fields.question.column).notNull(),
+  /** How far a council has got: waiting for its first turn, under way, finished or broken off. */
   status: text(CouncilNames.fields.status.column, { enum: ["pending", "partial", "complete", "error"] as const }).notNull(),
+  /** The Clerk's ruling on the question. Unanswerable can also mean that the council never reached a verdict. */
   verdictStance: text(CouncilNames.fields.verdictStance.column, { enum: ["yes", "no", "it_depends", "unanswerable"] as const }),
+  /** How sure the Clerk is, from 0 to 1. */
   verdictConfidence: real(CouncilNames.fields.verdictConfidence.column),
+  /** The verdict as a short text, which the visitor reads first. */
   verdictMarkdown: text(CouncilNames.fields.verdictMarkdown.column),
+  /** How well grounded the wizards' answers were, as the Clerk judges it. */
   verdictEvidenceQuality: text(CouncilNames.fields.verdictEvidenceQuality.column, { enum: ["strong", "mixed", "thin", "none"] as const }),
+  /** Which wizards disagree, each with a reason. */
   dissents: text(CouncilNames.fields.dissents.column, { mode: "json" }).$type<Dissent[]>(),
+  /** The points on which the wizards agree. */
   verdictAgreements: text(CouncilNames.fields.verdictAgreements.column, { mode: "json" }).$type<string[]>(),
+  /** The points on which the wizards really disagree, without saying who holds which view. */
   verdictSplits: text(CouncilNames.fields.verdictSplits.column, { mode: "json" }).$type<string[]>(),
+  /** A reminder to check important facts before acting on them. */
   verdictVerifyNote: text(CouncilNames.fields.verdictVerifyNote.column),
   createdAt: integer(CouncilNames.fields.createdAt.column).notNull(),
   completedAt: integer(CouncilNames.fields.completedAt.column),
+  /** A shortened fingerprint of the asker's internet address, never the address itself. */
   ipHash: text(CouncilNames.fields.ipHash.column),
+  /** What the answers of this council cost, in millionths of a US dollar. Empty when no cost was recorded. */
   costMicroUsd: integer(CouncilNames.fields.costMicroUsd.column),
 }, (table) => [
   index(CouncilNames.indexes.idx_councils_created_at.index).on(table.createdAt),
@@ -34,6 +47,7 @@ export const councils = sqliteTable(CouncilNames.sources.primary.table, {
   check(`${CouncilNames.sources.primary.table}_${CouncilNames.fields.verdictEvidenceQuality.column}_chk`, sql`${sql.raw(CouncilNames.fields.verdictEvidenceQuality.column)} IN ('strong', 'mixed', 'thin', 'none')`),
 ]);
 
+/** One question a visitor put to the Guild, with the Clerk's verdict once the council has finished. */
 export type Council = InferSelectModel<typeof councils>;
 export type CouncilInsert = InferInsertModel<typeof councils>;
 export type CouncilUpdate = Partial<CouncilInsert>;
@@ -42,6 +56,7 @@ export { type CouncilStatus, CouncilStatusEnum } from "./enums";
 export { type GuildVerdict, GuildVerdictEnum } from "./enums";
 export { type EvidenceGrade, EvidenceGradeEnum } from "./enums";
 
+/** One question a visitor put to the Guild, with the Clerk's verdict once the council has finished. */
 export const CouncilInsertSchema = z.object({
   id: z.string().min(1).max(8).regex(new RegExp("^(?:^[abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789]{8}$)$")),
   visitorId: z.string().min(1).max(64),
@@ -61,6 +76,7 @@ export const CouncilInsertSchema = z.object({
   costMicroUsd: z.number().int().optional(),
 });
 
+/** One question a visitor put to the Guild, with the Clerk's verdict once the council has finished. */
 export const CouncilUpdateSchema = z.object({
   visitorId: z.string().min(1).max(64).optional(),
   question: z.string().min(1).max(600).optional(),

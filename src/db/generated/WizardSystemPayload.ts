@@ -5,6 +5,7 @@
 import { z } from "zod";
 import { type RivalLens, RivalLensInsertSchema } from "./RivalLens";
 
+/** What is filled into a wizard's instructions: their name, their way of thinking and the rivals they bicker with. */
 export interface WizardSystemPayload {
   name: string;
   title: string;
@@ -14,6 +15,7 @@ export interface WizardSystemPayload {
   turnNumber: number;
 }
 
+/** What is filled into a wizard's instructions: their name, their way of thinking and the rivals they bicker with. */
 export const WizardSystemPayloadInsertSchema = z.object({
   name: z.string().min(1),
   title: z.string().min(1),

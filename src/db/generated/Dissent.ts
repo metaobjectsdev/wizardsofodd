@@ -4,11 +4,13 @@
 
 import { z } from "zod";
 
+/** One wizard's disagreement, noted in the verdict with the reason for it. */
 export interface Dissent {
   wizardId: string;
   reason: string;
 }
 
+/** One wizard's disagreement, noted in the verdict with the reason for it. */
 export const DissentInsertSchema = z.object({
   wizardId: z.string().min(1).max(32),
   reason: z.string().min(1),

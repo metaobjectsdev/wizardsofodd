@@ -4,12 +4,14 @@
 
 import { z } from "zod";
 
+/** Which wizard could not answer, and the reason the visitor reads. If the whole council breaks off, it names the Guild instead of a wizard. */
 export interface ErrorFramePayload {
   wizardId: string;
   wizardName: string;
   reason: string;
 }
 
+/** Which wizard could not answer, and the reason the visitor reads. If the whole council breaks off, it names the Guild instead of a wizard. */
 export const ErrorFramePayloadInsertSchema = z.object({
   wizardId: z.string().min(1).max(32),
   wizardName: z.string().min(1).max(128),

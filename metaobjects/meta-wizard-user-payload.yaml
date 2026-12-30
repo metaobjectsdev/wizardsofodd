@@ -1,9 +1,9 @@
-# Payload for a wizard's user-prompt body — the question, prior takes, sources.
 metadata:
   package: wizardsofodd
   children:
     - object.value:
         name: WizardUserPayload
+        description: "What a wizard is given to answer: the visitor's question, what the earlier wizards said and any web sources found."
         children:
           - field.string:
               name: question

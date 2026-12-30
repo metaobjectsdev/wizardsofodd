@@ -1,12 +1,11 @@
-# TurnLens — projection of one prior wizard's turn shown to subsequent wizards.
-# Phase O: carries the WizardOutput fields (stance + takeMarkdown + oneLineSummary
-# + confidence) so downstream wizards can reason about prior takes in structured
-# form.
+# Phase O: carries WizardOutput's stance, takeMarkdown, oneLineSummary and
+# confidence, so that later wizards can reason about prior takes in structured form.
 metadata:
   package: wizardsofodd
   children:
     - object.value:
         name: TurnLens
+        description: "What one wizard has said, as it is passed on to the wizards who speak later and to the Clerk."
         children:
           - field.string:
               name: wizardId

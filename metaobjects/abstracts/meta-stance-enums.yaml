@@ -10,10 +10,11 @@
 # VerdictOutput.evidenceQuality, …): a bare `extends` segment resolves against
 # root-level nodes, and a name that also exists as a field is ambiguous there.
 #
-#   wizardStance  — a wizard's position (WizardOutput.stance, TurnLens.stance, CouncilTurn.stance)
-#   guildVerdict  — the Guild's overall ruling (VerdictOutput.stance, Council.verdictStance)
-#   evidenceGrade — how grounded the takes were (VerdictOutput.evidenceQuality, Council.verdictEvidenceQuality)
-#   councilStatus — a council's lifecycle (Council.status, SharedCouncil.status)
+# Used by:
+#   wizardStance  — WizardOutput.stance, TurnLens.stance, CouncilTurn.stance
+#   guildVerdict  — VerdictOutput.stance, Council.verdictStance
+#   evidenceGrade — VerdictOutput.evidenceQuality, Council.verdictEvidenceQuality
+#   councilStatus — Council.status, SharedCouncil.status
 #
 # "yes"/"no" are quoted deliberately: a YAML-1.1 consumer (e.g. SnakeYAML in a
 # cross-language port) would coerce bare yes/no to booleans. Quoting keeps them
@@ -23,17 +24,21 @@ metadata:
   children:
     - field.enum:
         name: wizardStance
+        description: "Where a wizard stands on the question. A wizard who could not answer is recorded as abstaining."
         abstract: true
         values: [supports, opposes, complicates, reframes, abstains]
     - field.enum:
         name: guildVerdict
+        description: "The Clerk's ruling on the question. Unanswerable can also mean that the council never reached a verdict."
         abstract: true
         values: ["yes", "no", it_depends, unanswerable]
     - field.enum:
         name: evidenceGrade
+        description: "How well grounded the wizards' answers were, as the Clerk judges it."
         abstract: true
         values: [strong, mixed, thin, none]
     - field.enum:
         name: councilStatus
+        description: "How far a council has got: waiting for its first turn, under way, finished or broken off."
         abstract: true
         values: [pending, partial, complete, error]

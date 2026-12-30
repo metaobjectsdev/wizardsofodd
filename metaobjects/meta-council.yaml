@@ -1,10 +1,10 @@
-# Council — persisted record of one Wizards of Odd session.
 # Phase A entity; retrofitted to YAML in Phase F. Verdict columns expanded in Phase O.
 metadata:
   package: wizardsofodd
   children:
     - object.entity:
         name: Council
+        description: "One question a visitor put to the Guild, with the Clerk's verdict once the council has finished."
         children:
           - source.rdb:
               table: councils
@@ -13,6 +13,7 @@ metadata:
               extends: shortSlug   # see metaobjects/abstracts/meta-short-slug-field.yaml
           - field.string:
               name: visitorId
+              description: "The random id kept in the visitor's browser cookie."
               maxLength: 64
               required: true
           - field.string:
@@ -72,15 +73,16 @@ metadata:
           - field.long:
               name: completedAt
               required: false
-          # Who asked (a truncated SHA-256 of the address, never the address) and what
-          # the council's LLM calls cost, in micro-dollars. Both are private: they are
+          # ipHash is a truncated SHA-256. ipHash and costMicroUsd are private: they are
           # not on SharedCouncil. NULL on councils recorded before the spend guard.
           - field.string:
               name: ipHash
+              description: "A shortened fingerprint of the asker's internet address, never the address itself."
               maxLength: 16
               required: false
           - field.long:
               name: costMicroUsd
+              description: "What the answers of this council cost, in millionths of a US dollar. Empty when no cost was recorded."
               required: false
           - identity.primary:
               fields: [id]
