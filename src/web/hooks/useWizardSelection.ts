@@ -19,7 +19,7 @@ function loadSelection(): Set<string> {
     const kept = new Set(WIZARDS.map((w) => w.id).filter((id) => stored.has(id)).slice(0, MAX_WIZARDS));
     // An empty stored selection (all ids stale, or the user had toggled every
     // wizard off before reloading) is not a useful saved state — re-seed to the
-    // default set, mirroring selectRegistry's "never empty" fallback on the server.
+    // default set, mirroring selectRoster's "never empty" fallback on the server.
     return kept.size > 0 ? kept : seedDefault();
   } catch {
     return seedDefault();

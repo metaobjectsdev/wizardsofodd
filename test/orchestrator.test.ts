@@ -97,7 +97,7 @@ describe("convene", () => {
     }
 
     const wizardEvents = events.filter((e) => e.event === "wizard");
-    expect(wizardEvents).toHaveLength(10);
+    expect(wizardEvents).toHaveLength(GUILD.length);
     expect(wizardEvents.map((e) => (e as Extract<CouncilEvent, { event: "wizard" }>).data.wizardId)).toEqual(
       GUILD.map((p) => p.id),
     );
@@ -110,22 +110,21 @@ describe("convene", () => {
     if (firstWizard.event === "wizard") {
       expect(firstWizard.data.take.takeMarkdown).toBe("a wizardly take");
     }
-    // 10 wizard tool calls + 1 verdict tool call
-    expect(seen).toHaveLength(11);
+    // One tool call per wizard + one for the verdict
+    expect(seen).toHaveLength(GUILD.length + 1);
     // Each wizard sees the accumulating prior replies (regression guard: not passing []).
     const seenPriors = seen
       .filter((c) => c.toolName === "emit_wizard_take")
       .map((c) => (c.userContent.match(/^- /gm) ?? []).length);
-    expect(seenPriors).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    expect(seenPriors).toEqual(GUILD.map((_, i) => i));
   });
 
   it("emits an error event if a wizard call throws (after the retry), then continues to verdict", async () => {
     // Each wizard call gets ONE retry — to truly fail wizard #2, we must fail
-    // BOTH its first attempt AND its retry. There are 10 wizard slots + 1 verdict.
+    // BOTH its first attempt AND its retry.
     // Wizard 1: succeeds on call 1.
     // Wizard 2: fails on calls 2 and 3 (initial + retry).
-    // Wizards 3-10: succeed on calls 4, 5, 6, 7, 8, 9, 10, 11.
-    // Verdict: succeeds on call 12.
+    // Everyone after that, and the verdict, succeeds.
     const fetchImpl = mkFetch({
       onCall: (n) => (n === 2 || n === 3 ? "fail" : "ok"),
     });
@@ -136,7 +135,7 @@ describe("convene", () => {
     }
 
     expect(events.some((e) => e.event === "error")).toBe(true);
-    expect(events.filter((e) => e.event === "wizard")).toHaveLength(9);
+    expect(events.filter((e) => e.event === "wizard")).toHaveLength(GUILD.length - 1);
     const last = events[events.length - 1];
     expect(last.event).toBe("verdict");
   });
@@ -166,11 +165,11 @@ describe("convene with search", () => {
     expect(searchCalls).toEqual(["what should I do?"]);
     // EVERY wizard's call received the Sources block — one search, shared
     const wizardCalls = seen.filter((c) => c.toolName === "emit_wizard_take");
-    expect(wizardCalls).toHaveLength(10);
+    expect(wizardCalls).toHaveLength(GUILD.length);
     for (const wc of wizardCalls) {
       expect(wc.userContent).toContain("## Sources");
     }
-    expect(events.filter((e) => e.event === "wizard")).toHaveLength(10);
+    expect(events.filter((e) => e.event === "wizard")).toHaveLength(GUILD.length);
   });
 
   it("does not call searchClient when one is not provided (backward compatible)", async () => {
@@ -180,9 +179,9 @@ describe("convene with search", () => {
     for await (const ev of convene({ question: "q", apiKey: "x", fetchImpl })) {
       events.push(ev);
     }
-    // 10 wizards + 1 verdict, with no search calls
-    expect(seen).toHaveLength(11);
-    expect(events.filter((e) => e.event === "wizard")).toHaveLength(10);
+    // One call per wizard + the verdict, with no search calls
+    expect(seen).toHaveLength(GUILD.length + 1);
+    expect(events.filter((e) => e.event === "wizard")).toHaveLength(GUILD.length);
   });
 
   it("a search failure (returns []) does not break the council — all wizards continue without sources", async () => {
@@ -193,7 +192,7 @@ describe("convene with search", () => {
     for await (const ev of convene({ question: "q", apiKey: "x", fetchImpl, search: searchClient })) {
       events.push(ev);
     }
-    expect(events.filter((e) => e.event === "wizard")).toHaveLength(10);
+    expect(events.filter((e) => e.event === "wizard")).toHaveLength(GUILD.length);
     expect(events[events.length - 1].event).toBe("verdict");
     // No wizard call should contain a Sources block because the search returned empty
     const wizardCalls = seen.filter((c) => c.toolName === "emit_wizard_take");
@@ -211,9 +210,9 @@ describe("convene with prompt caching", () => {
     for await (const ev of convene({ question: "q?", apiKey: "x", fetchImpl })) {
       events.push(ev);
     }
-    // Wizard calls: first 10 are blocks with cache_control. Verdict (11th) stays a string.
-    expect(seen).toHaveLength(11);
-    for (let i = 0; i < 10; i++) {
+    // The wizards' calls are blocks with cache_control. The verdict, called last, stays a string.
+    expect(seen).toHaveLength(GUILD.length + 1);
+    for (let i = 0; i < GUILD.length; i++) {
       const sys = seen[i].systemRaw;
       expect(Array.isArray(sys), `wizard ${i} system should be SystemBlock[]`).toBe(true);
       const arr = sys as Array<{ type: string; text: string; cache_control?: { type: string } }>;
@@ -222,15 +221,15 @@ describe("convene with prompt caching", () => {
       expect(arr[0].cache_control).toEqual({ type: "ephemeral" });
       expect(arr[0].text.length).toBeGreaterThan(0);
     }
-    expect(typeof seen[10].systemRaw).toBe("string"); // verdict stays a string
+    expect(typeof seen[GUILD.length].systemRaw).toBe("string"); // verdict stays a string
   });
 });
 
 describe("convene verdict fallback", () => {
   it("yields a synthetic unanswerable verdict when both the verdict call and its retry fail", async () => {
-    // 10 wizards succeed on calls 1-10. Verdict initial (11) and retry (12) both fail.
+    // Every wizard succeeds. The verdict's first call and its retry both fail.
     const fetchImpl = mkFetch({
-      onCall: (n) => (n >= 11 ? "fail" : "ok"),
+      onCall: (n) => (n > GUILD.length ? "fail" : "ok"),
     });
     const events: CouncilEvent[] = [];
     for await (const ev of convene({ question: "q", apiKey: "x", fetchImpl })) {
@@ -256,7 +255,7 @@ describe("convene verdict fallback", () => {
       events.push(ev);
     }
     expect(events.filter((e) => e.event === "wizard")).toHaveLength(0);
-    expect(events.filter((e) => e.event === "error")).toHaveLength(10);
+    expect(events.filter((e) => e.event === "error")).toHaveLength(GUILD.length);
     const last = events[events.length - 1];
     expect(last.event).toBe("verdict");
     if (last.event === "verdict") {
@@ -272,7 +271,7 @@ describe("convene transport errors (not retried, not fabricated)", () => {
   it("surfaces a wizard transport failure as an error event, without a retry", async () => {
     // Wizard 2's first call hits a transport error (500). A reminder can't fix a
     // rate limit, so it must NOT be retried — the failure consumes ONE call,
-    // wizard 3 runs on the next call, and 9 wizards still answer.
+    // wizard 3 runs on the next call, and all the others still answer.
     const seen: SeenCall[] = [];
     const fetchImpl = mkFetch({ onCall: (n) => (n === 2 ? "transport" : "ok"), capture: seen });
     const events: CouncilEvent[] = [];
@@ -280,18 +279,18 @@ describe("convene transport errors (not retried, not fabricated)", () => {
       events.push(ev);
     }
     expect(events.some((e) => e.event === "error")).toBe(true);
-    expect(events.filter((e) => e.event === "wizard")).toHaveLength(9);
-    // 10 wizard-take calls (no extra retry call for the failed one), then the verdict.
-    expect(seen.filter((c) => c.toolName === "emit_wizard_take")).toHaveLength(10);
+    expect(events.filter((e) => e.event === "wizard")).toHaveLength(GUILD.length - 1);
+    // One take call per wizard (no extra retry call for the failed one), then the verdict.
+    expect(seen.filter((c) => c.toolName === "emit_wizard_take")).toHaveLength(GUILD.length);
     expect(events[events.length - 1].event).toBe("verdict");
   });
 
   it("emits an honest 'temporary problem' verdict — NOT the canned fallback — on a verdict transport error", async () => {
-    // 10 wizards succeed (calls 1-10); the verdict call (11) hits a transport
+    // Every wizard succeeds; the verdict call hits a transport
     // error. The canned fallback is only for a MALFORMED double-failure, so this
     // propagates and the orchestrator surfaces an honest, distinct message
     // instead of crashing the stream or faking a deliberation outcome.
-    const fetchImpl = mkFetch({ onCall: (n) => (n === 11 ? "transport" : "ok") });
+    const fetchImpl = mkFetch({ onCall: (n) => (n === GUILD.length + 1 ? "transport" : "ok") });
     const events: CouncilEvent[] = [];
     for await (const ev of convene({ question: "q", apiKey: "x", fetchImpl })) {
       events.push(ev);

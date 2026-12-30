@@ -132,7 +132,9 @@ Open the printed URL. `.dev.vars` is gitignored and only used by `wrangler dev`.
    until curl -s http://127.0.0.1:8188/system_stats >/dev/null; do sleep 1; done; echo ready
    ```
 
-3. **Iterate on a prompt** (`scripts/prompts/<slug>.txt`) and regenerate:
+3. **Iterate on a prompt** and regenerate. A wizard's is `portrait` in
+   `data/wizards/<id>.yaml` (run `npm run gen:db` after editing it); the background's and
+   the seal's are `scripts/prompts/<slug>.txt`.
    ```bash
    npm run gen:assets -- --wizard grumbel            # one wizard
    npm run gen:assets -- --background                # the background
@@ -157,24 +159,23 @@ instead of RunPod/CF AI for one-off content.
 
 ## Adding a wizard
 
-Adding (or replacing) a wizard is a pure metadata change — no TypeScript edits:
+Everything about a wizard is in one data file:
 
-1. **Wizard identity** — author `data/wizards/<id>.yaml` (id, name, title,
-   technique, bickersWith, usesSearch, techniqueBlurb, defaultEnabled, optional order).
-2. **Prompt declarations** — add two `template.prompt` nodes (`<id>System`,
-   `<id>User`) to `metaobjects/prompts/meta-prompts-wizards.yaml`, following the
-   existing pattern (payloadRef + textRef + format).
-3. **Personality** — author `data/templates/wizards/<id>-system.mustache`
-   (voice, technique guidance) and `<id>-user.mustache` (how the wizard reads the
-   question, prior takes, sources).
-4. **Portrait** — drop `public/portraits/<id>.webp` (lowercase id).
-5. **Regenerate** — `npm run gen:db` reruns codegen (the wizard-registry generator
-   fails naming any missing declaration), then `npm run check` runs the drift gate,
-   validates, and runs tests.
+1. Write `data/wizards/<id>.yaml`. Copy an existing one: it holds the name, how the wizard
+   speaks and thinks, their rivals, the line shown while the visitor waits and what their
+   picture should show (`portrait`).
+2. Add the picture `public/portraits/<id>.webp` (see "Regenerate visual assets").
 
-To remove a wizard, delete its data/template/portrait files and its two prompt
-nodes, then `npm run gen:db && npm run check`. `test/wizards.test.ts` asserts the roster count —
-update the expected number to match.
+Then run `npm run gen:db`. It stops, naming both, if the wizard's `id` differs from the file name
+or the wizard bickers with an id no wizard has.
+`npm run check` then runs the drift gate, checks the picture and runs the tests.
+
+- Leave `defaultEnabled: false` unless the wizard should answer visitors who choose nobody.
+- Without `order` the wizard speaks last; without `closing` they use the shared wording for
+  handing in an answer.
+
+To remove a wizard, delete the data file and the picture, take their id out of the other
+wizards' `bickersWith`, then run `npm run gen:db && npm run check`.
 
 ## Rotate keys
 

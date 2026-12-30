@@ -3,7 +3,6 @@ import { STREAM_STATUS, type StreamState } from "../hooks/useCouncilStream";
 import { WizardCard } from "./WizardCard";
 import { VerdictCard } from "./VerdictCard";
 import { portraitSrc, onPortraitError } from "./portrait";
-import { thinkingLine } from "../lib/thinking-lines";
 import { WIZARDS } from "../../personas/generated/wizards";
 
 interface Props {
@@ -59,7 +58,7 @@ export function CouncilStream({ state, question, roster }: Props) {
         <article className="card card-thinking" aria-label={`${thinking.name} is thinking`}>
           <img className="portrait" src={portraitSrc(thinking.id)} alt="" onError={onPortraitError} />
           <p>
-            <strong>{thinking.name}</strong> {thinkingLine(thinking.id)}
+            <strong>{thinking.name}</strong> {thinking.thinkingLine}
             <Twinkle />
           </p>
         </article>

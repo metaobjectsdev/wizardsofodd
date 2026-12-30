@@ -1,7 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { WIZARDS as GUILD } from "../src/personas/generated/wizards";
-
-const getPersona = (id: string) => GUILD.find((p) => p.id === id);
+import type { Wizard } from "../src/db/generated/Wizard";
 import {
   buildWizardSystem,
   buildWizardMessages,
@@ -11,12 +9,34 @@ import {
 } from "../src/council/prompts";
 import type { SearchResult } from "../src/llm/web-search";
 
+// Made-up wizards, not the real ones: what a real wizard says is written once, in
+// data/wizards/<id>.yaml. These snapshots pin the words around it.
+const wizard = (id: string, name: string, title: string, more: Partial<Wizard> = {}): Wizard => ({
+  id, name, title,
+  technique: `${id}-technique`,
+  techniqueBlurb: "blurb",
+  bickersWith: [],
+  usesSearch: false,
+  defaultEnabled: true,
+  mastery: `the mastery of ${name}.`,
+  quirk: `the "quirk" of ${name} & co.`,
+  voice: `the voice of ${name}.`,
+  method: `The method of ${name}.`,
+  refusal: `The refusal of ${name}.`,
+  thinkingLine: "is thinking…",
+  portrait: `a portrait of ${name}.`,
+  ...more,
+});
+const ALMA = wizard("alma", "Alma", "the First", { bickersWith: ["bo", "cyd"] });
+const BO = wizard("bo", "Bo", "of the Middle", { closing: "Hand in your answer as Bo would." });
+const CYD = wizard("cyd", "Cyd", "the Last", { bickersWith: ["alma"] });
+const TABLE = [ALMA, BO, CYD];
+
 const FIXED_QUESTION = "Should I quit my job to start a wizarding consultancy?";
 
-// Use the real Persona objects so PriorTurn shape matches today's code.
 const FIXED_PRIOR: PriorTurn[] = [
   {
-    persona: getPersona("grumbel")!,
+    persona: ALMA,
     take: {
       stance: "supports",
       takeMarkdown:
@@ -27,7 +47,7 @@ const FIXED_PRIOR: PriorTurn[] = [
     },
   },
   {
-    persona: getPersona("lorekeeper")!,
+    persona: BO,
     take: {
       stance: "complicates",
       takeMarkdown:
@@ -45,37 +65,34 @@ const FIXED_SOURCES: SearchResult[] = [
     url: "https://example.com/a",
     // >300 chars on purpose: locks the buildWizardMessages truncation
     // behaviour (sources[].snippet is cut at 300 chars in the projection
-    // layer to match pre-Phase-F byte output for Lorekeeper).
+    // layer).
     content: "Half of new firms last 5 years. " + "x".repeat(400),
   },
   { title: "Indie hacker income survey 2025", url: "https://example.com/b", content: "Median: $42k year one." },
 ];
 
-describe("prompt snapshots — baseline for Phase F byte-equivalence", () => {
-  for (const wizard of GUILD) {
-    it(`buildWizardSystem(${wizard.id}) is byte-stable`, () => {
-      expect(buildWizardSystem(wizard, GUILD)).toMatchSnapshot();
-    });
-
-    it(`buildWizardMessages(${wizard.id}) is byte-stable for fixed inputs`, () => {
-      const msgs = buildWizardMessages(
-        FIXED_QUESTION,
-        FIXED_PRIOR,
-        wizard.id === "lorekeeper" ? FIXED_SOURCES : [],
-      );
-      expect(msgs).toMatchSnapshot();
+describe("prompt snapshots", () => {
+  for (const w of TABLE) {
+    it(`buildWizardSystem(${w.id}) is byte-stable`, () => {
+      expect(buildWizardSystem(w, TABLE)).toMatchSnapshot();
     });
   }
 
+  it("buildWizardMessages is byte-stable for the first speaker, later speakers and with sources", () => {
+    expect(buildWizardMessages(FIXED_QUESTION, [])).toMatchSnapshot();
+    expect(buildWizardMessages(FIXED_QUESTION, FIXED_PRIOR)).toMatchSnapshot();
+    expect(buildWizardMessages(FIXED_QUESTION, FIXED_PRIOR, FIXED_SOURCES)).toMatchSnapshot();
+  });
+
   it("buildVerdictSystem is byte-stable", () => {
-    expect(buildVerdictSystem(GUILD)).toMatchSnapshot();
+    expect(buildVerdictSystem(TABLE)).toMatchSnapshot();
   });
 
   it("buildVerdictMessages is byte-stable for fixed inputs", () => {
     const msgs = buildVerdictMessages(FIXED_QUESTION, [
       ...FIXED_PRIOR,
       {
-        persona: getPersona("ozzimandias")!,
+        persona: CYD,
         take: {
           stance: "reframes",
           takeMarkdown: "Map the consequence tree out three moves.",
@@ -85,7 +102,7 @@ describe("prompt snapshots — baseline for Phase F byte-equivalence", () => {
         },
       },
       {
-        persona: getPersona("pib")!,
+        persona: ALMA,
         take: {
           stance: "supports",
           takeMarkdown: "Expected value: leaning yes if your runway is ≥ 9 months.",
@@ -95,7 +112,7 @@ describe("prompt snapshots — baseline for Phase F byte-equivalence", () => {
         },
       },
       {
-        persona: getPersona("vexil")!,
+        persona: BO,
         take: {
           stance: "complicates",
           takeMarkdown: "What does the answer cost if you're wrong?",

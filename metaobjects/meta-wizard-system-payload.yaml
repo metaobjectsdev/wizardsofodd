@@ -1,8 +1,7 @@
-# The personality itself is hardcoded in the .mustache file.
-# `name`, `title` and `technique` are the wizard's own data (data/wizards/).
+# Every fact about the wizard descends from `Wizard` and is filled from data/wizards/<id>.yaml.
 #
 # `rivals` is a structured list; the system template renders it with its own ", "
-# separator through the shared `wizards/bicker` partial ({{^last}}, {{/last}}), so
+# separator through the shared `wizards/_shared/bicker` partial ({{^last}}, {{/last}}), so
 # the comma-joining prose lives IN the template — visible to `meta verify`, not
 # manufactured in a code-side string builder. `hasRivals` gates the whole "You
 # tend to bicker with…" line (it vanishes when a wizard has no rivals).
@@ -11,24 +10,45 @@ metadata:
   children:
     - object.value:
         name: WizardSystemPayload
-        description: "What is filled into a wizard's instructions: their name, their way of thinking and the rivals they bicker with."
+        description: "What is filled into a wizard's instructions: their name, how they speak and think, and the rivals they bicker with."
         children:
           - field.string:
               name: name
-              required: true
+              extends: Wizard.name
           - field.string:
               name: title
-              required: true
+              extends: Wizard.title
           - field.string:
               name: technique
-              required: true
+              extends: Wizard.technique
+          - field.string:
+              name: mastery
+              extends: Wizard.mastery
+          - field.string:
+              name: quirk
+              extends: Wizard.quirk
+          - field.string:
+              name: voice
+              extends: Wizard.voice
+          - field.string:
+              name: method
+              extends: Wizard.method
+          - field.string:
+              name: refusal
+              extends: Wizard.refusal
+          - field.string:
+              name: closing
+              extends: Wizard.closing
           - field.boolean:
               name: hasRivals
+              description: "Whether any of the wizard's rivals sits at the table. If none does, the line about bickering is left out."
               required: true
           - field.object:
               name: rivals
+              description: "The wizard's rivals who sit at the table."
               objectRef: RivalLens
               isArray: true
           - field.int:
               name: turnNumber
+              description: "The wizard's place in the speaking order, counted from 1. The instructions do not use it at present."
               required: true

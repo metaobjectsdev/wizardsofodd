@@ -11,6 +11,7 @@ metadata:
         children:
           - field.string:
               name: question
+              description: "What the visitor asks the Guild."
               maxLength: 600
               required: true
           - field.string:

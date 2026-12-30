@@ -28,7 +28,7 @@ disposable artifact. This app is a working proof: **one spine → many outputs, 
 | Mustache text (`data/templates/`) | `mustacheTemplates` (custom) | inlined template map + its `templateProvider` (`.../templates.ts`) | every render call |
 | `template.toolcall` (with `@model`, `@maxTokens`) | `structuredCompletion` (custom) | Anthropic `tool_use` wrappers carrying the model id and token budget + retry/fallback ladder (`src/llm/generated/toolcalls.ts`) | orchestrator |
 | `template.streamFrame` (a **project-local subtype**) | `sseFrames` (custom) | `CouncilFrame` discriminated union + `encodeCouncilFrame` / `toCouncilFrame` (`src/web/generated/council-frames.ts`) | orchestrator, Worker **and** React reducer |
-| Wizard instance data (`data/wizards/`) | `wizardData` + `wizardRegistry` (custom) | typed roster + render registry (`src/personas/generated/`) | orchestrator + gallery |
+| Wizard instance data (`data/wizards/`) | `wizardData` (custom) | typed roster, with the text written for the model in a file of its own that the browser never loads (`src/personas/generated/`) | orchestrator + gallery |
 
 The wiring is one file: [`metaobjects.config.ts`](metaobjects.config.ts). Every generator
 writes to a named **target** so `meta verify --codegen` diffs the *entire* generated
@@ -38,40 +38,43 @@ surface — nothing escapes the gate.
 
 The whole point of a metadata spine is that the model and everything built from it
 **cannot silently drift apart**, and the part no compiler covers is the prompt text.
-Ten wizard prompts are Mustache files that bind `{{question}}`. Rename that field and
+The prompts are Mustache files that bind `{{question}}`. Rename that field and
 TypeScript has no idea: `tsc` never reads a `.mustache` file, so it stays green while every
-prompt would render an empty question. The template gate is what catches it. Prove it in
-~10 seconds, offline:
+prompt would render an empty question. The template gate is what catches it.
 
-Rename `question` in [`metaobjects/meta-wizard-user-payload.yaml`](metaobjects/meta-wizard-user-payload.yaml)
-to anything else, then run `npm run demo:drift`:
+The demo runs on the tag `drift-demo`, a kept version in which each of the ten wizards still
+had a prompt file of their own. Prove it offline, once the packages are installed:
+
+```bash
+git clone --branch drift-demo https://github.com/metaobjectsdev/wizardsofodd.git
+cd wizardsofodd
+npm ci
+```
+
+Rename `question` in `metaobjects/meta-wizard-user-payload.yaml` to anything else, then run
+`npm run demo:drift`:
 
 ```
 meta: [brikUser] (prompt) ERR_VAR_NOT_ON_PAYLOAD: question
 meta: [dominoUser] (prompt) ERR_VAR_NOT_ON_PAYLOAD: question
 …  (all 10 wizard prompts)
 meta: meta verify — 10 drift error(s) across 22 template(s).
-meta: meta verify — codegen drift (1 file(s) differ from a fresh regen):
+meta: meta verify — codegen drift (2 file(s) differ from a fresh regen):
 meta:   ~ src/db/generated/WizardUserPayload.ts (committed content differs from a fresh regen)
+meta:   ~ src/render/generated/prompts.ts (committed content differs from a fresh regen)
 ```
 
 **The ten `ERR_VAR_NOT_ON_PAYLOAD` lines are the point.** Each is a Mustache prompt that
 still binds `{{question}}` after the payload stopped having one, and `npx tsc -b` passes
-on the same tree. Run `npm run gen:db` and `tsc` does start failing, but only on the two
+on the same tree. Run `npm run gen:db` and `tsc` does start failing, but only on the
 TypeScript call sites that build the payload; fix those and `tsc` is green again while
-`demo:drift` still reports all ten templates. The codegen line below them (the
-Zod/DB payload schema) is the stale-generated-code gate, which disappears once you regenerate. The CI workflow
+`demo:drift` still reports all ten templates. The codegen lines below them are the
+stale-generated-code gate, which disappears once you regenerate. The CI workflow
 ([`.github/workflows/meta-verify.yml`](.github/workflows/meta-verify.yml)) runs this same
 gate on every PR.
 
-Put the tree back afterwards. If you ran `npm run gen:db` (or `meta gen`), the rename also
-touched generated files, TypeScript you edited, and the committed codegen manifest
-`.metaobjects/.gen-state/.hashes/`, so restoring `metaobjects/` alone leaves the tree
-dirty. This restores all of it (and discards any other uncommitted edits under those three paths):
-
-```bash
-git restore metaobjects/ src/ .metaobjects/
-```
+On `main` the same rename gives one prompt error and the same two changed files, because all
+wizards now share one user prompt.
 
 > This repo *is* the demo, so the drift gate is held to its own standard: an earlier
 > version routed four generated files outside the checked directories via `../../` path
@@ -86,7 +89,7 @@ git restore metaobjects/ src/ .metaobjects/
   the council loop + the "Meet the Guild" gallery; add a persona, no orchestrator edit.
 - **Drift detection** — `meta verify` (templates **and** codegen) on every PR + `npm run demo:drift`.
 - **Prompt construction** — typed payload value-objects, external Mustache text resolved by a
-  provider, a byte-equivalence snapshot test, and `tool_use` output parsed with a retry/fallback ladder.
+  provider, a byte-exact snapshot test, and `tool_use` output parsed with a retry/fallback ladder.
 
 This is the **TypeScript** port used end-to-end; MetaObjects' cross-language conformance
 (the "one model, many languages" claim) lives upstream at metaobjects.dev. Here the story is
@@ -103,15 +106,22 @@ registering its own vocabulary, strict-provenance-clean (ADR-0023):
 - an Anthropic `@retryReminder` attr **added to** the core `template.toolcall` subtype, with the
   structured fallback payload riding the registered `attr.properties` bag.
 
-Small custom generators (`sseFrames`, `structuredCompletion`, `wizardRegistry`, `wizardData`,
+Small custom generators (`sseFrames`, `structuredCompletion`, `wizardData`,
 `mustacheTemplates`, `lineageMappers`) implement the same `Generator` interface as the built-ins.
 
-## Add a wizard — data files, zero TypeScript
+## Add a wizard — one data file, one picture
 
-A persona is instance data + prompt text, not code: drop `data/wizards/<id>.yaml`, two
-`data/templates/wizards/<id>-{system,user}.mustache` files, add the two `template.prompt`
-nodes, and a portrait — then `npm run gen:db`. The roster, the gallery, the council loop, and
-the drift gate all pick it up. (10 personas ship; 5 run by default, the visitor can seat up to 7.)
+Everything about a wizard is in one data file:
+
+1. Write `data/wizards/<id>.yaml`. Copy an existing one: it holds the name, how the wizard
+   speaks and thinks, their rivals, the line shown while the visitor waits and what their
+   picture should show (`portrait`).
+2. Add the picture `public/portraits/<id>.webp`. With a local ComfyUI running,
+   `npm run gen:assets -- --wizard <id>` draws it from `portrait`.
+
+Then run `npm run gen:db`. The gallery, the council and the prompts all pick the new wizard up;
+no prompt, no metadata and no TypeScript changes. A rival that is no wizard stops the build with
+both names. (10 personas ship; 5 run by default, the visitor can seat up to 7.)
 
 ## Run it yourself
 

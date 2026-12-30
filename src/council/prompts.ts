@@ -1,17 +1,17 @@
 // Thin facades over the codegen'd render handles. The prose that used to live
-// in this file (per-wizard system text, verdict scaffold, source formatting)
-// now lives in data/templates/**/*.mustache, with the templates compiled into
+// in this file (wizard scaffold, verdict scaffold, source formatting) now lives
+// in data/templates/**/*.mustache and what is true of one wizard in
+// data/wizards/<id>.yaml, with the templates compiled into
 // src/render/generated/templates.ts at build time. This module preserves the
 // historical positional signatures so call sites and the byte-equivalence
 // snapshot test do not need to change.
-import { renderVerdictSystem, renderVerdictUser } from "../render/generated/prompts";
+import { renderVerdictSystem, renderVerdictUser, renderWizardSystem, renderWizardUser } from "../render/generated/prompts";
 // Payload types are the value objects' own generated types (ADR-0056, 1.0.5).
 import type { WizardSystemPayload } from "../db/generated/WizardSystemPayload";
 import type { WizardUserPayload } from "../db/generated/WizardUserPayload";
 import type { VerdictSystemPayload } from "../db/generated/VerdictSystemPayload";
 import type { VerdictUserPayload } from "../db/generated/VerdictUserPayload";
 import { templateProvider } from "../render/generated/templates";
-import { WIZARD_REGISTRY } from "../personas/generated/registry";
 import type { Wizard } from "../db/generated/Wizard";
 import type { WizardOutput } from "../db/generated/WizardOutput";
 import type { TurnLens } from "../db/generated/TurnLens";
@@ -45,12 +45,6 @@ export function toSourceLens(s: SearchResult): SourceLens {
   return { title: s.title, url: s.url, snippet: s.content.slice(0, 300) };
 }
 
-function entryFor(wizard: Wizard) {
-  const e = WIZARD_REGISTRY.find((x) => x.wizard.id === wizard.id);
-  if (!e) throw new Error(`No registry entry for wizard ${wizard.id}`);
-  return e;
-}
-
 function rivalNamesOf(wizard: Wizard, all: readonly Wizard[]): string[] {
   const bickersWith = (wizard.bickersWith ?? []) as readonly string[];
   return bickersWith
@@ -63,49 +57,41 @@ export function buildWizardSystem(wizard: Wizard, all: readonly Wizard[]): strin
   const rivalNames = rivalNamesOf(wizard, all);
   // Project the rival list into RivalLens rows (name + a `last` flag). The
   // system template does its own ", " joining via {{^last}}, {{/last}} in the
-  // shared wizards/bicker partial, so the separator prose lives in the template
+  // wizards/_shared/bicker partial, so the separator prose lives in the template
   // (visible to `meta verify`), never in a code-side .join(", ").
   const payload: WizardSystemPayload = {
     name: wizard.name,
     title: wizard.title,
     technique: wizard.technique,
+    mastery: wizard.mastery,
+    quirk: wizard.quirk,
+    voice: wizard.voice,
+    method: wizard.method,
+    refusal: wizard.refusal,
+    closing: wizard.closing,
     hasRivals: rivalNames.length > 0,
     rivals: rivalNames.map((name, i) => ({ name, last: i === rivalNames.length - 1 })),
     turnNumber,
   };
   // Mustache may produce trailing whitespace from section iteration; today's
   // hand-rolled join produced none. trimEnd() guarantees byte-equivalence.
-  return entryFor(wizard).renderSystem(payload, templateProvider).trimEnd();
+  return renderWizardSystem(payload, templateProvider).trimEnd();
 }
 
-/** The payload every wizard's user prompt renders from. The orchestrator and
- *  buildWizardMessages both build it here, so the snapshot test covers the
- *  payload production sends. */
-export function buildWizardUserPayload(
+/** The user message is the same for every wizard; what differs is in the system prompt. */
+export function buildWizardMessages(
   question: string,
   prior: readonly PriorTurn[],
   sources: readonly SearchResult[] = [],
-): WizardUserPayload {
-  return {
+): AnthropicMessage[] {
+  const payload: WizardUserPayload = {
     question,
     prior: prior.map(toTurnLens),
     hasPrior: prior.length > 0,
     sources: sources.map(toSourceLens),
     hasSources: sources.length > 0,
   };
-}
-
-/** @internal — kept for byte-equivalence snapshot test (`test/prompts-snapshot.test.ts`). */
-export function buildWizardMessages(
-  question: string,
-  prior: PriorTurn[],
-  sources: readonly SearchResult[] = [],
-): AnthropicMessage[] {
-  // All wizard user templates are byte-identical (the per-wizard
-  // variation is system-side); any renderer produces the same output.
-  // Pick the first registry entry by convention.
-  const payload = buildWizardUserPayload(question, prior, sources);
-  const content = WIZARD_REGISTRY[0].renderUser(payload, templateProvider).trimEnd();
+  const content = renderWizardUser(payload, templateProvider).trimEnd();
   return [{ role: "user", content }];
 }
 

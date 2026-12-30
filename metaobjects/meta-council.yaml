@@ -69,9 +69,11 @@ metadata:
           # type + wire format. This is the match-the-code choice, not an oversight.
           - field.long:
               name: createdAt
+              description: "When the council was opened, in milliseconds since 1970."
               required: true
           - field.long:
               name: completedAt
+              description: "When the council ended, with a verdict or broken off, in milliseconds since 1970. Empty until then."
               required: false
           # ipHash is a truncated SHA-256. ipHash and costMicroUsd are private: they are
           # not on SharedCouncil. NULL on councils recorded before the spend guard.

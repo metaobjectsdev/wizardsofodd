@@ -5,21 +5,33 @@
 import { z } from "zod";
 import { type RivalLens, RivalLensInsertSchema } from "./RivalLens";
 
-/** What is filled into a wizard's instructions: their name, their way of thinking and the rivals they bicker with. */
+/** What is filled into a wizard's instructions: their name, how they speak and think, and the rivals they bicker with. */
 export interface WizardSystemPayload {
   name: string;
   title: string;
   technique: string;
+  mastery: string;
+  quirk: string;
+  voice: string;
+  method: string;
+  refusal: string;
+  closing?: string | undefined;
   hasRivals: boolean;
   rivals?: RivalLens[] | undefined;
   turnNumber: number;
 }
 
-/** What is filled into a wizard's instructions: their name, their way of thinking and the rivals they bicker with. */
+/** What is filled into a wizard's instructions: their name, how they speak and think, and the rivals they bicker with. */
 export const WizardSystemPayloadInsertSchema = z.object({
-  name: z.string().min(1),
-  title: z.string().min(1),
-  technique: z.string().min(1),
+  name: z.string().min(1).max(128),
+  title: z.string().min(1).max(128),
+  technique: z.string().min(1).max(256),
+  mastery: z.string().min(1),
+  quirk: z.string().min(1),
+  voice: z.string().min(1),
+  method: z.string().min(1),
+  refusal: z.string().min(1),
+  closing: z.string().optional(),
   hasRivals: z.boolean(),
   rivals: z.array(RivalLensInsertSchema).optional(),
   turnNumber: z.number().int(),
@@ -36,21 +48,62 @@ export const WizardSystemPayload = {
     label: "Name",
     view: "text",
     htmlType: "text",
-    rules: { required: "Name is required" },
+    rules: { required: "Name is required", maxLength: { value: 128, message: "Must be 128 characters or fewer" } },
   },
   title: {
     name: "title",
     label: "Title",
     view: "text",
     htmlType: "text",
-    rules: { required: "Title is required" },
+    rules: { required: "Title is required", maxLength: { value: 128, message: "Must be 128 characters or fewer" } },
   },
   technique: {
     name: "technique",
     label: "Technique",
     view: "text",
     htmlType: "text",
-    rules: { required: "Technique is required" },
+    rules: { required: "Technique is required", maxLength: { value: 256, message: "Must be 256 characters or fewer" } },
+  },
+  mastery: {
+    name: "mastery",
+    label: "Mastery",
+    view: "text",
+    htmlType: "text",
+    rules: { required: "Mastery is required" },
+  },
+  quirk: {
+    name: "quirk",
+    label: "Quirk",
+    view: "text",
+    htmlType: "text",
+    rules: { required: "Quirk is required" },
+  },
+  voice: {
+    name: "voice",
+    label: "Voice",
+    view: "text",
+    htmlType: "text",
+    rules: { required: "Voice is required" },
+  },
+  method: {
+    name: "method",
+    label: "Method",
+    view: "text",
+    htmlType: "text",
+    rules: { required: "Method is required" },
+  },
+  refusal: {
+    name: "refusal",
+    label: "Refusal",
+    view: "text",
+    htmlType: "text",
+    rules: { required: "Refusal is required" },
+  },
+  closing: {
+    name: "closing",
+    label: "Closing",
+    view: "text",
+    htmlType: "text",
   },
   hasRivals: {
     name: "hasRivals",

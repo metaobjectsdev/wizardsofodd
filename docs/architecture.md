@@ -81,7 +81,7 @@ A single Cloudflare Worker handles everything:
    set). Three-second timeout; failure is logged and returns `[]` gracefully.
    See [ADR-0004](./adr/0004-searxng-via-cf-access.md).
 6. **Wizard loop (one iteration per selected wizard — 5 by default of a 10-persona roster)** — for each persona:
-   - Build system prompt (`buildWizardSystem`): identity + voice rules +
+   - Build system prompt (`buildWizardSystem`): identity + voice +
      bickers-with + the wizard's structured cognitive technique block + refusal
      style.
    - Build user message (`buildWizardMessages`): the question + each prior
@@ -150,19 +150,20 @@ React 18 SPA, Vite-bundled, no framework router (just route-on-URL in
 
 ## Persona model
 
-Each `Wizard` (codegen'd into `src/db/generated/Wizard.ts` from
-`data/wizards/*.yaml` via the MO `entityFile` generator + the `source.rdb`
-value-only path) has:
-- Identity: `id`, `name`, `title`, `domain`
-- Personality: `quirk`, `voiceRules`, `refusalStyle`, `bickersWith[]`
-- **Cognitive technique** (`techniqueName`, `techniqueInstructions`) — a
-  structured block injected into the system prompt that gives each wizard a
-  real reasoning approach (pre-mortem / inversion / RAG / historical-pattern /
-  decomposition+calibration). See [ADR-0005](./adr/0005-wizard-talents.md).
-- `WIZARD_REGISTRY` (`src/personas/generated/registry.ts`) pairs each wizard
-  with its per-wizard prompt-render handle, emitted by the custom
-  `wizardRegistry` generator at `src/codegen/wizard-registry-generator.ts`.
-  See `docs/runbook.md` § "Adding a wizard" for the 5-file recipe.
+Everything about one wizard is in `data/wizards/<id>.yaml`, checked against the `Wizard`
+value object ([`metaobjects/meta-wizard.yaml`](../metaobjects/meta-wizard.yaml)):
+- Identity: `id`, `name`, `title`, and `mastery`, what they are expert in
+- Personality: `quirk`, `voice`, `refusal`, `bickersWith[]`
+- **Cognitive technique**: `technique` (its name) and `method` (the instructions), which
+  give each wizard a real reasoning approach (pre-mortem / inversion / RAG /
+  historical-pattern / decomposition+calibration). See
+  [ADR-0005](./adr/0005-wizard-talents.md).
+- On the page: `techniqueBlurb`, `thinkingLine`
+
+One system prompt and one user prompt (`data/templates/wizards/`) serve every wizard. The
+`wizardData` generator writes two lists: `WIZARDS` (`src/personas/generated/wizards.ts`),
+which the browser loads, and `GUILD` (`guild.ts`), the same wizards plus the text written
+for the model, which only the Worker loads. See `docs/runbook.md` § "Adding a wizard".
 
 ## Search architecture (Lorekeeper's RAG)
 

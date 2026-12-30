@@ -10,15 +10,19 @@ metadata:
               extends: CouncilRequest.question
           - field.object:
               name: prior
+              description: "The answers of the wizards who spoke earlier."
               objectRef: TurnLens
               isArray: true
           - field.boolean:
               name: hasPrior
+              description: "Whether any wizard has answered yet. The first to speak is told so."
               required: true
           - field.object:
               name: sources
+              description: "The web pages found for the question, the same for every wizard."
               objectRef: SourceLens
               isArray: true
           - field.boolean:
               name: hasSources
+              description: "Whether the web search found anything. If not, the list of sources is left out."
               required: true

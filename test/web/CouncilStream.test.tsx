@@ -33,7 +33,7 @@ describe("CouncilStream", () => {
       <CouncilStream state={{ ...base, status: "streaming", verdict: null }} roster={["pib", "vexil", "grumbel"]} />,
     );
     // Roster order is the guild's order, not the order the ids were passed in.
-    expect(container.querySelector(".card-thinking")?.textContent).toContain("Madame Vexil");
+    expect(container.querySelector(".card-thinking")?.textContent).toContain("Madame Vexil is turning the question inside out…");
     expect(container.querySelector(".waiting")?.textContent).toContain("Pib");
     expect(container.querySelector(".council-progress")?.textContent).toBe("1 of 3 wizards have spoken");
   });

@@ -11,6 +11,7 @@ metadata:
         children:
           - field.string:
               name: fullName
+              description: "The wizard's name together with the title."
               required: true
           - field.boolean:
               name: last

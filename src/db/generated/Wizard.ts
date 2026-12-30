@@ -4,7 +4,7 @@
 
 import { z } from "zod";
 
-/** One member of the Guild: their name, their way of thinking and the rivals they bicker with. */
+/** One member of the Guild: their name, how they speak and think, and the rivals they bicker with. */
 export interface Wizard {
   id: string;
   name: string;
@@ -15,9 +15,17 @@ export interface Wizard {
   order?: number | undefined;
   techniqueBlurb: string;
   defaultEnabled: boolean;
+  mastery: string;
+  quirk: string;
+  voice: string;
+  method: string;
+  refusal: string;
+  closing?: string | undefined;
+  thinkingLine: string;
+  portrait: string;
 }
 
-/** One member of the Guild: their name, their way of thinking and the rivals they bicker with. */
+/** One member of the Guild: their name, how they speak and think, and the rivals they bicker with. */
 export const WizardInsertSchema = z.object({
   id: z.string().min(1).max(32),
   name: z.string().min(1).max(128),
@@ -28,6 +36,14 @@ export const WizardInsertSchema = z.object({
   order: z.number().int().optional(),
   techniqueBlurb: z.string().min(1).max(280),
   defaultEnabled: z.boolean(),
+  mastery: z.string().min(1),
+  quirk: z.string().min(1),
+  voice: z.string().min(1),
+  method: z.string().min(1),
+  refusal: z.string().min(1),
+  closing: z.string().optional(),
+  thinkingLine: z.string().min(1),
+  portrait: z.string().min(1),
 });
 
 /**
@@ -97,5 +113,60 @@ export const Wizard = {
     view: "checkbox",
     htmlType: "checkbox",
     rules: { required: "Default Enabled is required" },
+  },
+  mastery: {
+    name: "mastery",
+    label: "Mastery",
+    view: "text",
+    htmlType: "text",
+    rules: { required: "Mastery is required" },
+  },
+  quirk: {
+    name: "quirk",
+    label: "Quirk",
+    view: "text",
+    htmlType: "text",
+    rules: { required: "Quirk is required" },
+  },
+  voice: {
+    name: "voice",
+    label: "Voice",
+    view: "text",
+    htmlType: "text",
+    rules: { required: "Voice is required" },
+  },
+  method: {
+    name: "method",
+    label: "Method",
+    view: "text",
+    htmlType: "text",
+    rules: { required: "Method is required" },
+  },
+  refusal: {
+    name: "refusal",
+    label: "Refusal",
+    view: "text",
+    htmlType: "text",
+    rules: { required: "Refusal is required" },
+  },
+  closing: {
+    name: "closing",
+    label: "Closing",
+    view: "text",
+    htmlType: "text",
+  },
+  thinkingLine: {
+    name: "thinkingLine",
+    label: "Thinking Line",
+    view: "text",
+    htmlType: "text",
+    rules: { required: "Thinking Line is required" },
+  },
+  portrait: {
+    name: "portrait",
+    label: "Portrait",
+    view: "text",
+    htmlType: "text",
+    rules: { required: "Portrait is required" },
   },
 } as const;

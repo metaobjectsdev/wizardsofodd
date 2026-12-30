@@ -28,8 +28,9 @@ The pipeline:
    `/prompt` endpoint, polls `/history/<id>`, downloads the result, runs it
    through `sharp` to convert to WebP at the target dimensions, writes to
    `public/`.
-3. Prompts live in `scripts/prompts/<slug>.txt` (positive + `###` separator +
-   negative).
+3. Prompts (positive + `###` separator + negative) live in the `portrait` field of
+   `data/wizards/<id>.yaml` for a wizard and in `scripts/prompts/<slug>.txt` for the
+   other assets.
 4. Results are committed to the repo. The Worker never invokes ComfyUI.
 
 ## Consequences

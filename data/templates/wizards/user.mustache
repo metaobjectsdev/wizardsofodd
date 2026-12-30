@@ -1,8 +1,5 @@
-{{! Shared wizard user-prompt body. Every wizard's *-user.mustache includes this
-    partial and is otherwise identical — per-wizard variation lives entirely in the
-    system prompt. The per-wizard files are kept as a binding seam so a later phase
-    can give one wizard a unique output-shape demand at the user boundary without
-    restructuring; if that day comes, inline this body there and diverge. }}
+{{! What every wizard is given to answer. What makes one wizard differ from another
+    is in the system prompt, filled from data/wizards/<id>.yaml. }}
 A visitor asks the Guild: "{{question}}"
 
 {{#hasPrior}}

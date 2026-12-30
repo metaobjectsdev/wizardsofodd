@@ -1,13 +1,13 @@
 import type { SystemBlock } from "../llm/anthropic";
 import type { SearchResult } from "../llm/web-search";
 import type { CouncilBudget } from "../spend/meter";
-import { WIZARD_REGISTRY } from "../personas/generated/registry";
-import { templateProvider } from "../render/generated/templates";
+import { GUILD } from "../personas/generated/guild";
+import type { Wizard } from "../db/generated/Wizard";
 import { EvidenceGradeEnum, GuildVerdictEnum } from "../db/generated/enums";
 import type { VerdictOutput } from "../db/generated/VerdictOutput";
 import {
   buildWizardSystem,
-  buildWizardUserPayload,
+  buildWizardMessages,
   buildVerdictSystem,
   buildVerdictMessages,
   fullName,
@@ -31,11 +31,10 @@ export interface ConveneParams {
   /** Anthropic API key forwarded to `completeStructured`. */
   apiKey: string;
   /**
-   * Optional registry override. Defaults to the codegen'd WIZARD_REGISTRY.
-   * Tests inject subset registries (e.g. filtered by wizard id) to exercise
-   * partial-council scenarios without forking the production roster.
+   * The wizards at the table, in speaking order. Defaults to the whole GUILD;
+   * the Worker passes the visitor's choice, tests pass a few.
    */
-  registry?: typeof WIZARD_REGISTRY;
+  wizards?: readonly Wizard[];
   /** Optional. When provided, the orchestrator pre-fetches sources ONCE and shares them with ALL wizards. */
   search?: SearchFn;
   /** When provided, is asked before every LLM call and told what each one cost. */
@@ -48,8 +47,7 @@ export async function* convene(params: ConveneParams): AsyncGenerator<CouncilEve
   const { question, search, apiKey, fetchImpl, budget } = params;
   const onUsage = budget && budget.onUsage.bind(budget);
   let outOfBudget = false;
-  const registry = params.registry ?? WIZARD_REGISTRY;
-  const all = registry.map((e) => e.wizard);
+  const wizards = params.wizards ?? GUILD;
   const prior: PriorTurn[] = [];
 
   // Run search ONCE before the loop; share the same results with every wizard.
@@ -66,12 +64,11 @@ export async function* convene(params: ConveneParams): AsyncGenerator<CouncilEve
     }
   }
 
-  for (const entry of registry) {
+  for (const wizard of wizards) {
     if (budget && !(await budget.mayCall())) {
       outOfBudget = true;
       break;
     }
-    const wizard = entry.wizard;
     const name = fullName(wizard);
     try {
       // Wrap the per-wizard system prompt as a cache_control: ephemeral block.
@@ -85,20 +82,11 @@ export async function* convene(params: ConveneParams): AsyncGenerator<CouncilEve
       // so when prompts grow (Phase B template prompts, additional Guild lore)
       // caching activates automatically. See docs/adr/0008-cost-defenses.md.
       const wizardSystem: SystemBlock[] = [
-        { type: "text", text: buildWizardSystem(wizard, all), cache_control: { type: "ephemeral" } },
+        { type: "text", text: buildWizardSystem(wizard, wizards), cache_control: { type: "ephemeral" } },
       ];
 
-      // Build the user prompt via THIS wizard's renderUser handle (from the
-      // registry entry). Today all wizard user templates are byte-identical, so
-      // any handle would produce the same string — but routing through the
-      // entry's own renderer is the architecturally honest path: adding a
-      // wizard with a divergent user template requires zero orchestrator changes.
-      // The payload comes from the same builder buildWizardMessages uses, so the
-      // byte-stability snapshot covers what production sends.
-      const userContent = entry.renderUser(buildWizardUserPayload(question, prior, sources), templateProvider).trimEnd();
-
       const take = await callEmitWizardTake({
-        apiKey, fetchImpl, onUsage, system: wizardSystem, messages: [{ role: "user", content: userContent }],
+        apiKey, fetchImpl, onUsage, system: wizardSystem, messages: buildWizardMessages(question, prior, sources),
       });
       prior.push({ persona: wizard, take });
       yield { event: COUNCIL_EVENTS.wizard, data: { wizardId: wizard.id, wizardName: name, take } };
@@ -135,7 +123,7 @@ export async function* convene(params: ConveneParams): AsyncGenerator<CouncilEve
     return;
   }
 
-  const vSys = buildVerdictSystem(all);
+  const vSys = buildVerdictSystem(wizards);
   const vMsgs = buildVerdictMessages(question, prior);
   try {
     const verdict = await callEmitVerdict({ apiKey, fetchImpl, onUsage, system: vSys, messages: vMsgs });

@@ -4,7 +4,11 @@
 
 import type { Wizard } from "../../db/generated/Wizard";
 
-export const WIZARDS: readonly Wizard[] = [
+/** The fields written for a model; ./guild.ts holds them. */
+export type WizardPromptField = "mastery" | "quirk" | "voice" | "method" | "refusal" | "closing" | "portrait";
+
+/** Every wizard, without the text written for a model. Safe to load in the browser. */
+export const WIZARDS: readonly Omit<Wizard, WizardPromptField>[] = [
   {
     "id": "grumbel",
     "name": "Grumbel",
@@ -17,7 +21,8 @@ export const WIZARDS: readonly Wizard[] = [
     "usesSearch": false,
     "order": 1,
     "techniqueBlurb": "Assumes the plan already failed, names exactly how it broke, then gives the recommendation anyway — forewarned.",
-    "defaultEnabled": true
+    "defaultEnabled": true,
+    "thinkingLine": "is pouring another coffee and picturing how this goes wrong…"
   },
   {
     "id": "vexil",
@@ -30,7 +35,8 @@ export const WIZARDS: readonly Wizard[] = [
     "usesSearch": false,
     "order": 2,
     "techniqueBlurb": "Flips the question on its head — asks what would guarantee the opposite outcome — and reasons back from there.",
-    "defaultEnabled": true
+    "defaultEnabled": true,
+    "thinkingLine": "is turning the question inside out…"
   },
   {
     "id": "lorekeeper",
@@ -44,7 +50,8 @@ export const WIZARDS: readonly Wizard[] = [
     "usesSearch": true,
     "order": 3,
     "techniqueBlurb": "Searches the live web and answers with citations, grounding the take in sources you can check.",
-    "defaultEnabled": true
+    "defaultEnabled": true,
+    "thinkingLine": "is checking the footnotes…"
   },
   {
     "id": "ozzimandias",
@@ -57,7 +64,8 @@ export const WIZARDS: readonly Wizard[] = [
     "usesSearch": false,
     "order": 4,
     "techniqueBlurb": "Finds the historical pattern your situation rhymes with and reads the likely outcome forward from precedent.",
-    "defaultEnabled": true
+    "defaultEnabled": true,
+    "thinkingLine": "is recalling how this ended last time…"
   },
   {
     "id": "pib",
@@ -71,7 +79,8 @@ export const WIZARDS: readonly Wizard[] = [
     "usesSearch": false,
     "order": 5,
     "techniqueBlurb": "Breaks the question into parts, answers each, and attaches honest, calibrated confidence to the whole.",
-    "defaultEnabled": true
+    "defaultEnabled": true,
+    "thinkingLine": "is cutting the question into small pieces…"
   },
   {
     "id": "brik",
@@ -84,7 +93,8 @@ export const WIZARDS: readonly Wizard[] = [
     "usesSearch": false,
     "order": 6,
     "techniqueBlurb": "Strips your question down to first principles — only the facts that are definitely true — and rebuilds an answer from the ground up, ignoring how it's usually done.",
-    "defaultEnabled": false
+    "defaultEnabled": false,
+    "thinkingLine": "is digging down to the bedrock…"
   },
   {
     "id": "domino",
@@ -97,7 +107,8 @@ export const WIZARDS: readonly Wizard[] = [
     "usesSearch": false,
     "order": 7,
     "techniqueBlurb": "Traces the second- and third-order effects: grants the obvious first step, then follows the chain of consequences to what nobody planned for.",
-    "defaultEnabled": false
+    "defaultEnabled": false,
+    "thinkingLine": "is watching what falls over next…"
   },
   {
     "id": "tally",
@@ -110,7 +121,8 @@ export const WIZARDS: readonly Wizard[] = [
     "usesSearch": false,
     "order": 8,
     "techniqueBlurb": "Follows the incentives — ignores what everyone says and asks who actually benefits and what behaviour the situation quietly rewards.",
-    "defaultEnabled": false
+    "defaultEnabled": false,
+    "thinkingLine": "is working out who profits…"
   },
   {
     "id": "fabula",
@@ -123,7 +135,8 @@ export const WIZARDS: readonly Wizard[] = [
     "usesSearch": false,
     "order": 9,
     "techniqueBlurb": "Answers by analogy — maps your question onto a wildly different domain where the answer is obvious, then carries the lesson back.",
-    "defaultEnabled": false
+    "defaultEnabled": false,
+    "thinkingLine": "is reaching for a far-fetched comparison…"
   },
   {
     "id": "nix",
@@ -136,6 +149,7 @@ export const WIZARDS: readonly Wizard[] = [
     "usesSearch": false,
     "order": 10,
     "techniqueBlurb": "Improves by subtraction — instead of what to add, tells you what to stop, remove, or avoid.",
-    "defaultEnabled": false
+    "defaultEnabled": false,
+    "thinkingLine": "is crossing things out…"
   }
-] as const;
+];

@@ -10,4 +10,5 @@ metadata:
               extends: Wizard.id
           - field.string:
               name: reason
+              description: "Why the wizard disagrees."
               required: true

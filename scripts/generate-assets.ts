@@ -1,8 +1,9 @@
 #!/usr/bin/env tsx
 /**
  * One-off generator for the Wizards of Odd visual assets.
- * Reads prompts from scripts/prompts/, posts SDXL workflows to a local ComfyUI
- * instance, downloads the result, and writes WebP to public/.
+ * Reads a wizard's prompt from `portrait` in data/wizards/<id>.yaml and the other
+ * prompts from scripts/prompts/, posts SDXL workflows to a local ComfyUI instance,
+ * downloads the result, and writes WebP to public/.
  *
  *   npm run gen:assets                    # all 7
  *   npm run gen:assets -- --background    # background only
@@ -18,15 +19,17 @@ import { readdirSync } from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import sharp from "sharp";
+import { parse as parseYaml } from "yaml";
 
 const COMFY_URL = process.env.COMFY_URL ?? "http://127.0.0.1:8188";
 const CHECKPOINT = process.env.COMFY_CHECKPOINT ?? "Juggernaut-XL-v9.safetensors";
 const REPO_ROOT = path.resolve(new URL("..", import.meta.url).pathname);
 const PROMPTS_DIR = path.join(REPO_ROOT, "scripts/prompts");
+const WIZARDS_DIR = path.join(REPO_ROOT, "data/wizards");
 const PUBLIC_DIR = path.join(REPO_ROOT, "public");
 
 interface AssetDef {
-  /** prompt filename (without .txt) */
+  /** wizard id, or prompt filename (without .txt) */
   slug: string;
   /** where to write the resulting webp */
   outPath: string;
@@ -43,7 +46,7 @@ interface AssetDef {
 // Wizard portrait slugs are derived from data/wizards/*.yaml (the roster source
 // of truth, same as verify-portraits) so this never goes stale as wizards are
 // added; "verdict-seal" is the one non-wizard portrait asset.
-const WIZARD_SLUGS = readdirSync(path.join(REPO_ROOT, "data/wizards"))
+const WIZARD_SLUGS = readdirSync(WIZARDS_DIR)
   .filter((f) => f.endsWith(".yaml"))
   .map((f) => f.replace(/\.yaml$/, ""))
   .sort();
@@ -65,7 +68,9 @@ const ASSETS: AssetDef[] = [
 ];
 
 async function loadPrompt(slug: string): Promise<{ prompt: string; negative: string }> {
-  const text = await fs.readFile(path.join(PROMPTS_DIR, `${slug}.txt`), "utf8");
+  const text = WIZARD_SLUGS.includes(slug)
+    ? ((parseYaml(await fs.readFile(path.join(WIZARDS_DIR, `${slug}.yaml`), "utf8")) as { portrait?: string }).portrait ?? "")
+    : await fs.readFile(path.join(PROMPTS_DIR, `${slug}.txt`), "utf8");
   const [prompt, negative] = text.split(/^###$/m).map((s) => s.trim());
   if (!prompt) throw new Error(`Empty prompt for ${slug}`);
   return { prompt, negative: negative ?? "" };

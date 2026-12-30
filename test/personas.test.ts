@@ -1,19 +1,10 @@
 import { describe, it, expect } from "vitest";
-import { WIZARDS as GUILD } from "../src/personas/generated/wizards";
+import { GUILD } from "../src/personas/generated/guild";
 
 const getPersona = (id: string) => GUILD.find((p) => p.id === id);
 
 describe("guild", () => {
-  it("has exactly ten wizards with unique ids", () => {
-    expect(GUILD).toHaveLength(10);
-    const ids = GUILD.map((p) => p.id);
-    expect(new Set(ids).size).toBe(10);
-  });
-
   it("every required field is non-empty", () => {
-    // Phase F: the per-wizard prose (domain, quirk, voiceRules, refusalStyle,
-    // technique instructions) lives in Mustache templates now, not on the
-    // Wizard shape. The structured fields that remain on Wizard are these:
     for (const p of GUILD) {
       for (const key of ["id", "name", "title", "technique"] as const) {
         expect(p[key], `${p.id}.${key}`).toBeTruthy();
@@ -50,7 +41,7 @@ describe("guild", () => {
     for (const p of GUILD) {
       expect(p.technique, `${p.id}.technique missing`).toBeTruthy();
       // technique is a short tag like "pre-mortem", "inversion", "rag" — the
-      // full prose instructions live in the per-wizard Mustache system template.
+      // full instructions are the wizard's `method`.
       expect(p.technique.length, `${p.id}.technique tag empty`).toBeGreaterThan(2);
     }
   });

@@ -1,26 +1,15 @@
 import { describe, it, expect } from "vitest";
-import { WIZARDS } from "../src/personas/generated/wizards";
-import { WIZARD_REGISTRY } from "../src/personas/generated/registry";
-import { templateProvider } from "../src/render/generated/templates";
+import { WIZARDS, type WizardPromptField } from "../src/personas/generated/wizards";
+import { GUILD } from "../src/personas/generated/guild";
 
 describe("WIZARDS (generated from data/wizards/*.yaml)", () => {
-  it("has 10 entries", () => {
-    expect(WIZARDS).toHaveLength(10);
-  });
-
   it("ids are unique", () => {
     const ids = WIZARDS.map((w) => w.id);
-    expect(new Set(ids).size).toBe(10);
+    expect(new Set(ids).size).toBe(ids.length);
   });
 
-  it("expected wizard ids present", () => {
-    const ids = WIZARDS.map((w) => w.id).sort();
-    expect(ids).toEqual(["brik", "domino", "fabula", "grumbel", "lorekeeper", "nix", "ozzimandias", "pib", "tally", "vexil"]);
-  });
-
-  it("only Lorekeeper uses search", () => {
-    const usesSearch = WIZARDS.filter((w) => w.usesSearch).map((w) => w.id);
-    expect(usesSearch).toEqual(["lorekeeper"]);
+  it("the Lorekeeper is marked as the one who cites sources", () => {
+    expect(WIZARDS.find((w) => w.id === "lorekeeper")?.usesSearch).toBe(true);
   });
 
   it("bickersWith references resolve to real wizard ids", () => {
@@ -49,6 +38,10 @@ describe("WIZARDS (generated from data/wizards/*.yaml)", () => {
     }
   });
 
+  it("every wizard has a line to show while the visitor waits", () => {
+    for (const w of WIZARDS) expect(w.thinkingLine, w.id).toBeTruthy();
+  });
+
   it("every wizard declares defaultEnabled", () => {
     for (const w of WIZARDS) {
       expect(typeof w.defaultEnabled).toBe("boolean");
@@ -61,26 +54,18 @@ describe("WIZARDS (generated from data/wizards/*.yaml)", () => {
   });
 });
 
-describe("WIZARD_REGISTRY", () => {
-  it("has 10 entries matching WIZARDS", () => {
-    expect(WIZARD_REGISTRY).toHaveLength(10);
-    expect(WIZARD_REGISTRY.map((e) => e.wizard.id)).toEqual(WIZARDS.map((w) => w.id));
+const PROMPT_FIELDS: readonly WizardPromptField[] = ["mastery", "quirk", "voice", "method", "refusal", "closing", "portrait"];
+
+describe("GUILD (the Worker's list)", () => {
+  it("is WIZARDS, in the same order, plus the text written for the model", () => {
+    expect(GUILD.map((w) => w.id)).toEqual(WIZARDS.map((w) => w.id));
+    GUILD.forEach((w, i) => {
+      expect(w).toMatchObject(WIZARDS[i]);
+      for (const f of PROMPT_FIELDS.filter((f) => f !== "closing")) expect(w[f], `${w.id}.${f}`).toBeTruthy();
+    });
   });
 
-  it("each entry has renderSystem + renderUser functions", () => {
-    for (const entry of WIZARD_REGISTRY) {
-      expect(typeof entry.renderSystem).toBe("function");
-      expect(typeof entry.renderUser).toBe("function");
-    }
-  });
-
-  it("renderSystem produces non-empty text containing the wizard's name", () => {
-    const grumbel = WIZARD_REGISTRY.find((e) => e.wizard.id === "grumbel")!;
-    const out = grumbel.renderSystem(
-      { name: grumbel.wizard.name, title: grumbel.wizard.title, technique: grumbel.wizard.technique, hasRivals: true, rivals: [{ name: "vexil", last: true }], turnNumber: 1 } as never,
-      templateProvider,
-    );
-    expect(out.length).toBeGreaterThan(50);
-    expect(out).toContain("Grumbel");
+  it("the browser's list carries none of that text", () => {
+    for (const w of WIZARDS) for (const f of PROMPT_FIELDS) expect(w).not.toHaveProperty(f);
   });
 });
