@@ -1,8 +1,7 @@
-# All wizard prompts (system + user) for the 10 personas — consolidated from 20
-# one-node files per the file-organization convention (one file per domain
-# concept, multiple nodes per file). The prompt TEXT lives external, in
-# data/templates/wizards/<id>-{system,user}.mustache; these nodes bind each
-# renderable to its payload value-object.
+# Consolidated from 20 one-node files per the file-organization convention (one
+# file per domain concept, multiple nodes per file). The prompt TEXT lives
+# external, in data/templates/wizards/<id>-{system,user}.mustache; these nodes
+# bind each renderable to its payload value-object.
 #
 # payloadRef + format repeat per node by necessity: they can't be hoisted into an
 # abstract template.prompt + extends, because the loader requires @textRef on
@@ -14,101 +13,121 @@ metadata:
   children:
     - template.prompt:
         name: brikSystem
+        description: "Brik's instructions: distrust every rule, keep only what is certainly true and rebuild the answer from there."
         payloadRef: WizardSystemPayload
         textRef: wizards/brik-system
         format: text
     - template.prompt:
         name: brikUser
+        description: "What Brik hears before speaking: the visitor's question, the earlier answers and any web sources. The words are the same for every wizard."
         payloadRef: WizardUserPayload
         textRef: wizards/brik-user
         format: text
     - template.prompt:
         name: dominoSystem
+        description: "Domino's instructions: follow the consequences two and three steps on, to the one nobody planned for."
         payloadRef: WizardSystemPayload
         textRef: wizards/domino-system
         format: text
     - template.prompt:
         name: dominoUser
+        description: "What Domino hears before speaking: the visitor's question, the earlier answers and any web sources. The words are the same for every wizard."
         payloadRef: WizardUserPayload
         textRef: wizards/domino-user
         format: text
     - template.prompt:
         name: fabulaSystem
+        description: "Fabula's instructions: solve the question in a wildly different field, then carry the lesson back."
         payloadRef: WizardSystemPayload
         textRef: wizards/fabula-system
         format: text
     - template.prompt:
         name: fabulaUser
+        description: "What Fabula hears before speaking: the visitor's question, the earlier answers and any web sources. The words are the same for every wizard."
         payloadRef: WizardUserPayload
         textRef: wizards/fabula-user
         format: text
     - template.prompt:
         name: grumbelSystem
+        description: "Grumbel's instructions: assume the advice has already gone wrong, say exactly how, then give it anyway."
         payloadRef: WizardSystemPayload
         textRef: wizards/grumbel-system
         format: text
     - template.prompt:
         name: grumbelUser
+        description: "What Grumbel hears before speaking: the visitor's question, the earlier answers and any web sources. The words are the same for every wizard."
         payloadRef: WizardUserPayload
         textRef: wizards/grumbel-user
         format: text
     - template.prompt:
         name: lorekeeperSystem
+        description: "The Lorekeeper's instructions: answer with footnotes and cite the web sources found, or admit that the library cannot be reached."
         payloadRef: WizardSystemPayload
         textRef: wizards/lorekeeper-system
         format: text
     - template.prompt:
         name: lorekeeperUser
+        description: "What The Lorekeeper hears before speaking: the visitor's question, the earlier answers and any web sources. The words are the same for every wizard."
         payloadRef: WizardUserPayload
         textRef: wizards/lorekeeper-user
         format: text
     - template.prompt:
         name: nixSystem
+        description: "Nix's instructions: never add anything, but name the one thing to stop, remove or avoid."
         payloadRef: WizardSystemPayload
         textRef: wizards/nix-system
         format: text
     - template.prompt:
         name: nixUser
+        description: "What Nix hears before speaking: the visitor's question, the earlier answers and any web sources. The words are the same for every wizard."
         payloadRef: WizardUserPayload
         textRef: wizards/nix-user
         format: text
     - template.prompt:
         name: ozzimandiasSystem
+        description: "Ozzimandias's instructions: find a real case from history or literature that went the same way, and foretell the ending from it."
         payloadRef: WizardSystemPayload
         textRef: wizards/ozzimandias-system
         format: text
     - template.prompt:
         name: ozzimandiasUser
+        description: "What Ozzimandias hears before speaking: the visitor's question, the earlier answers and any web sources. The words are the same for every wizard."
         payloadRef: WizardUserPayload
         textRef: wizards/ozzimandias-user
         format: text
     - template.prompt:
         name: pibSystem
+        description: "Pib's instructions: point out every unclear word, pick one meaning and answer exactly that, saying how sure the answer is."
         payloadRef: WizardSystemPayload
         textRef: wizards/pib-system
         format: text
     - template.prompt:
         name: pibUser
+        description: "What Pib hears before speaking: the visitor's question, the earlier answers and any web sources. The words are the same for every wizard."
         payloadRef: WizardUserPayload
         textRef: wizards/pib-user
         format: text
     - template.prompt:
         name: tallySystem
+        description: "Tally's instructions: ignore what people say, and ask who gains and what is really being rewarded."
         payloadRef: WizardSystemPayload
         textRef: wizards/tally-system
         format: text
     - template.prompt:
         name: tallyUser
+        description: "What Tally hears before speaking: the visitor's question, the earlier answers and any web sources. The words are the same for every wizard."
         payloadRef: WizardUserPayload
         textRef: wizards/tally-user
         format: text
     - template.prompt:
         name: vexilSystem
+        description: "Madame Vexil's instructions: turn the question around, ask what would bring about the opposite, and answer in a riddle."
         payloadRef: WizardSystemPayload
         textRef: wizards/vexil-system
         format: text
     - template.prompt:
         name: vexilUser
+        description: "What Madame Vexil hears before speaking: the visitor's question, the earlier answers and any web sources. The words are the same for every wizard."
         payloadRef: WizardUserPayload
         textRef: wizards/vexil-user
         format: text

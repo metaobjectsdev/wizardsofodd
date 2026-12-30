@@ -4,12 +4,14 @@
 
 import { z } from "zod";
 
+/** What a visitor sends to convene a council: the question, the wizards they chose and proof that they passed the bot check. */
 export interface CouncilRequest {
   question: string;
   cfTurnstileToken?: string | undefined;
   wizardIds?: string[] | undefined;
 }
 
+/** What a visitor sends to convene a council: the question, the wizards they chose and proof that they passed the bot check. */
 export const CouncilRequestInsertSchema = z.object({
   question: z.string().min(1).max(600),
   cfTurnstileToken: z.string().optional(),

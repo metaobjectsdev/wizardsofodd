@@ -1,11 +1,11 @@
-# Envelope value-object carried by the SSE `wizard` event.
-# One wizard's structured contribution to the council, with naming metadata
-# so the React reducer can render the WizardCard without an extra lookup.
+# Carried by the SSE `wizard` event. The naming fields spare the React reducer an
+# extra lookup.
 metadata:
   package: wizardsofodd
   children:
     - object.value:
         name: WizardFramePayload
+        description: "One wizard's answer together with the wizard's name, so that the page can show it as soon as it arrives."
         children:
           - field.string:
               name: wizardId

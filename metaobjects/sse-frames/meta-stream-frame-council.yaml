@@ -1,8 +1,3 @@
-# template.streamFrame — the SSE `council` event.
-# First frame the orchestrator emits when the stream opens; announces the
-# share slug so the client can build the share URL while the wizards are
-# still thinking.
-#
 # Recognized by the wizardsofoddProvider (src/codegen/wizardsofodd-provider.ts)
 # which registers the template.streamFrame subtype. The sse-frames generator
 # walks every template.streamFrame node and emits a CouncilFrame discriminated
@@ -12,5 +7,6 @@ metadata:
   children:
     - template.streamFrame:
         name: councilFrame
+        description: "The first message of a council, sent before any wizard speaks. It carries the code for the share link."
         eventName: council
         payloadRef: CouncilFramePayload

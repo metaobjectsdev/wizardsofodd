@@ -13,6 +13,7 @@ import {
   GuildVerdictEnum,
 } from "./enums";
 
+/** What anyone with the share link can read about a council: the question, how far it got, the verdict and the time. It never says who asked. */
 export interface SharedCouncil {
   id: string;
   question: string;
@@ -33,6 +34,7 @@ export { type CouncilStatus, CouncilStatusEnum } from "./enums";
 export { type GuildVerdict, GuildVerdictEnum } from "./enums";
 export { type EvidenceGrade, EvidenceGradeEnum } from "./enums";
 
+/** What anyone with the share link can read about a council: the question, how far it got, the verdict and the time. It never says who asked. */
 export const SharedCouncilInsertSchema = z.object({
   id: z.string().min(1).max(8).regex(new RegExp("^(?:^[abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789]{8}$)$")),
   question: z.string().min(1).max(600),

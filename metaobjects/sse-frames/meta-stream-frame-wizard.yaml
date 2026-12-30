@@ -1,10 +1,8 @@
-# template.streamFrame — the SSE `wizard` event.
-# One per wizard contribution; carries the full structured WizardOutput plus
-# naming metadata for the React reducer.
 metadata:
   package: wizardsofodd
   children:
     - template.streamFrame:
         name: wizardFrame
+        description: "The message that brings one wizard's answer to the visitor's page, sent as soon as that wizard has spoken."
         eventName: wizard
         payloadRef: WizardFramePayload

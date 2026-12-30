@@ -1,13 +1,12 @@
-# Envelope value-object carried by the SSE `done` event.
-# Terminal frame — signals the stream has been drained cleanly. The boolean
-# `ok` rides as a sentinel so the client can distinguish a clean close from
-# a connection drop mid-stream.
+# Carried by the SSE `done` event.
 metadata:
   package: wizardsofodd
   children:
     - object.value:
         name: DoneFramePayload
+        description: "The sign that a council's messages have ended, so that the page can tell an ending from a lost connection."
         children:
           - field.boolean:
               name: ok
+              description: "Always true, even after a failure: what counts is that the message arrived."
               required: true

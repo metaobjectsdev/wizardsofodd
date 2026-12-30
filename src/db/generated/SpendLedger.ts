@@ -10,17 +10,24 @@ import { SpendLedgerNames } from "./SpendLedger.names";
 
 export const spendLedgers = sqliteTable(SpendLedgerNames.sources.primary.table, {
   day: text(SpendLedgerNames.fields.day.column).notNull(),
+  /** Whom the record is for: the whole site, one internet address or one visitor. */
   scope: text(SpendLedgerNames.fields.scope.column).notNull(),
+  /** How many councils were let in that day. */
   councils: integer(SpendLedgerNames.fields.councils.column).notNull().default(0),
+  /** What finished answers have cost, in millionths of a US dollar. */
   spentMicroUsd: integer(SpendLedgerNames.fields.spentMicroUsd.column).notNull().default(0),
+  /** The most that councils still under way may cost, set aside in millionths of a US dollar. */
   reservedMicroUsd: integer(SpendLedgerNames.fields.reservedMicroUsd.column).notNull().default(0),
+  /** How many bot checks failed that day. Counted only for an internet address. */
   turnstileFailures: integer(SpendLedgerNames.fields.turnstileFailures.column).notNull().default(0),
 }, (table) => [primaryKey({ columns: [table.day, table.scope] })]);
 
+/** The daily record of councils let in and money spent, kept for the whole site, for each internet address and for each visitor, with the failed bot checks of each address. The limits are checked against it. */
 export type SpendLedger = InferSelectModel<typeof spendLedgers>;
 export type SpendLedgerInsert = InferInsertModel<typeof spendLedgers>;
 export type SpendLedgerUpdate = Partial<SpendLedgerInsert>;
 
+/** The daily record of councils let in and money spent, kept for the whole site, for each internet address and for each visitor, with the failed bot checks of each address. The limits are checked against it. */
 export const SpendLedgerInsertSchema = z.object({
   day: z.string().min(1).max(10),
   scope: z.string().min(1).max(66),
@@ -30,6 +37,7 @@ export const SpendLedgerInsertSchema = z.object({
   turnstileFailures: z.number().int().optional(),
 });
 
+/** The daily record of councils let in and money spent, kept for the whole site, for each internet address and for each visitor, with the failed bot checks of each address. The limits are checked against it. */
 export const SpendLedgerUpdateSchema = z.object({
   councils: z.number().int().optional(),
   spentMicroUsd: z.number().int().optional(),

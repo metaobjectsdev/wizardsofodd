@@ -4,12 +4,14 @@
 
 import { z } from "zod";
 
+/** One web source: its title, its address and a short excerpt. The wizards receive sources from the web search and can cite them in an answer. */
 export interface SourceLens {
   title: string;
   url: string;
   snippet: string;
 }
 
+/** One web source: its title, its address and a short excerpt. The wizards receive sources from the web search and can cite them in an answer. */
 export const SourceLensInsertSchema = z.object({
   title: z.string().min(1),
   url: z.string().min(1),

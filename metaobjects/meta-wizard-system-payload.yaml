@@ -1,17 +1,17 @@
-# Payload for a wizard's system prompt. Personality is hardcoded in the .mustache file.
+# The personality itself is hardcoded in the .mustache file.
 # `name`, `title` and `technique` are the wizard's own data (data/wizards/).
 #
-# `rivals` is the structured list of rival wizards (name + a `last` flag), each a
-# RivalLens; the system template renders it with its own ", " separator through
-# the shared `wizards/bicker` partial ({{^last}}, {{/last}}), so the comma-joining
-# prose lives IN the template — visible to `meta verify`, not manufactured in a
-# code-side string builder. `hasRivals` gates the whole "You tend to bicker with…"
-# line (it vanishes when a wizard has no rivals).
+# `rivals` is a structured list; the system template renders it with its own ", "
+# separator through the shared `wizards/bicker` partial ({{^last}}, {{/last}}), so
+# the comma-joining prose lives IN the template — visible to `meta verify`, not
+# manufactured in a code-side string builder. `hasRivals` gates the whole "You
+# tend to bicker with…" line (it vanishes when a wizard has no rivals).
 metadata:
   package: wizardsofodd
   children:
     - object.value:
         name: WizardSystemPayload
+        description: "What is filled into a wizard's instructions: their name, their way of thinking and the rivals they bicker with."
         children:
           - field.string:
               name: name

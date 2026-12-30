@@ -4,10 +4,12 @@
 
 import { z } from "zod";
 
+/** The short code of the council that has just begun. The page builds the share link from it. */
 export interface CouncilFramePayload {
   id: string;
 }
 
+/** The short code of the council that has just begun. The page builds the share link from it. */
 export const CouncilFramePayloadInsertSchema = z.object({
   id: z.string().min(1),
 });

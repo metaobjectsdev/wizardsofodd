@@ -1,10 +1,10 @@
-# CouncilTurn — one wizard's contribution to a council, or an error frame.
 # Phase A entity; retrofitted to YAML in Phase F. Structured columns in Phase O.
 metadata:
   package: wizardsofodd
   children:
     - object.entity:
         name: CouncilTurn
+        description: "One wizard's turn in a council: the answer they gave, or a note that they could not answer."
         children:
           - source.rdb:
               table: council_turns
@@ -13,12 +13,11 @@ metadata:
               extends: Council.id   # same width and slug rule as the key it references
           - field.int:
               name: ordinal
+              description: "The turn's place in the council, counted from 1."
               required: true
-          # VESTIGIAL: the follow-up-rounds feature was removed (commit 6fa5567).
-          # This column is kept rather than dropped because D1 migrations are
-          # append-only and dropping it would force a table rewrite; every turn
-          # now records round 0. Marked deprecated so tooling (not just a comment)
-          # sees it as dead.
+          # `round` is kept rather than dropped (its feature went in commit 6fa5567)
+          # because D1 migrations are append-only and dropping it would force a table
+          # rewrite. Marked deprecated so tooling (not just a comment) sees it as dead.
           # `default:` on the columns below mirrors the DB defaults added by
           # migration 0002 (structured outputs) / 0004 — the NOT NULL + DEFAULT
           # contract that let those columns be ALTER-ADDed onto existing rows. The
@@ -26,6 +25,7 @@ metadata:
           # metadata honest against the live D1 schema (meta verify --dialect d1).
           - field.int:
               name: round
+              description: "No longer used: every turn records 0. It once counted rounds of follow-up questions."
               deprecated: true
               required: true
               default: 0
@@ -37,6 +37,7 @@ metadata:
               extends: Wizard.name
           - field.enum:
               name: kind
+              description: "Whether the wizard answered or could not."
               values: [wizard, error]
               required: true
           - field.enum:

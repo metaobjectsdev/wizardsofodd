@@ -1,17 +1,17 @@
-# SharedTurn — the PUBLIC view of one council turn, served in `turns` by
-# GET /c/:slug.json. Like SharedCouncil, its field set IS the exposure: each
-# field descends from the CouncilTurn column it publishes, and the
-# lineage-mappers generator emits the copy (src/db/generated/SharedTurn.lineage.ts).
-# A CouncilTurn column not declared here is never served: councilId and ordinal
-# (the array order carries the position) and the deprecated round column stay
-# private, and a new column stays hidden until someone adds it here on purpose.
-# A NULL column arrives as null, not as a missing key (nullForAbsent in
-# metaobjects.config.ts).
+# Served in `turns` by GET /c/:slug.json. Like SharedCouncil, its field set IS the
+# exposure: each field descends from the CouncilTurn column it publishes, and the
+# lineage-mappers generator emits the copy
+# (src/db/generated/SharedTurn.lineage.ts). A CouncilTurn column not declared here
+# is never served: councilId and ordinal (the array order carries the position)
+# and the deprecated round column stay private, and a new column stays hidden
+# until someone adds it here on purpose. A NULL column arrives as null, not as a
+# missing key (nullForAbsent in metaobjects.config.ts).
 metadata:
   package: wizardsofodd
   children:
     - object.value:
         name: SharedTurn
+        description: "What anyone with the share link can read of one wizard's turn: the answer, or the reason why there is none."
         children:
           - field.string:
               name: wizardId

@@ -5,10 +5,12 @@
 import { z } from "zod";
 import { type RosterLens, RosterLensInsertSchema } from "./RosterLens";
 
+/** What is filled into the Clerk's instructions for each council: the names of the wizards at the table. */
 export interface VerdictSystemPayload {
   roster: RosterLens[];
 }
 
+/** What is filled into the Clerk's instructions for each council: the names of the wizards at the table. */
 export const VerdictSystemPayloadInsertSchema = z.object({
   roster: z.array(RosterLensInsertSchema),
 });

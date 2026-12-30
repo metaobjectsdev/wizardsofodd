@@ -6,6 +6,7 @@ import { z } from "zod";
 import { type SourceLens, SourceLensInsertSchema } from "./SourceLens";
 import { type WizardStance, WizardStanceEnum } from "./enums";
 
+/** What anyone with the share link can read of one wizard's turn: the answer, or the reason why there is none. */
 export interface SharedTurn {
   wizardId: string;
   wizardName: string;
@@ -22,6 +23,7 @@ export type Kind = "wizard" | "error";
 export const KindEnum = z.enum(["wizard", "error"]);
 export { type WizardStance, WizardStanceEnum } from "./enums";
 
+/** What anyone with the share link can read of one wizard's turn: the answer, or the reason why there is none. */
 export const SharedTurnInsertSchema = z.object({
   wizardId: z.string().min(1).max(32),
   wizardName: z.string().min(1).max(128),

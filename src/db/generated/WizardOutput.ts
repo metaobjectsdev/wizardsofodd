@@ -6,6 +6,7 @@ import { z } from "zod";
 import { type SourceLens, SourceLensInsertSchema } from "./SourceLens";
 import { type WizardStance, WizardStanceEnum } from "./enums";
 
+/** One wizard's answer: a position, a short text, a one-line summary, the main points, how sure the wizard is and any sources cited. */
 export interface WizardOutput {
   stance: WizardStance;
   takeMarkdown: string;
@@ -17,6 +18,7 @@ export interface WizardOutput {
 
 export { type WizardStance, WizardStanceEnum } from "./enums";
 
+/** One wizard's answer: a position, a short text, a one-line summary, the main points, how sure the wizard is and any sources cited. */
 export const WizardOutputInsertSchema = z.object({
   stance: WizardStanceEnum,
   takeMarkdown: z.string().min(1),

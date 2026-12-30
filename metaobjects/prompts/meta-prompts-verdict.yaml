@@ -1,15 +1,17 @@
-# The Clerk's verdict prompts (system + user) — consolidated from 2 one-node
-# files. Text lives external in data/templates/verdict/{system,user}.mustache.
+# Consolidated from 2 one-node files. Text lives external in
+# data/templates/verdict/{system,user}.mustache.
 metadata:
   package: wizardsofodd
   children:
     - template.prompt:
         name: verdictSystem
+        description: "The Clerk's instructions: sum up where the wizards agree and where they really differ, weigh whose view matters most for this question, and say how sure the ruling is."
         payloadRef: VerdictSystemPayload
         textRef: verdict/system
         format: text
     - template.prompt:
         name: verdictUser
+        description: "What the Clerk hears before ruling: the visitor's question and what each wizard answered."
         payloadRef: VerdictUserPayload
         textRef: verdict/user
         format: text

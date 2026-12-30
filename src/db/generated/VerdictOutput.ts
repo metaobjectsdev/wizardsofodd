@@ -6,6 +6,7 @@ import { z } from "zod";
 import { type Dissent, DissentInsertSchema } from "./Dissent";
 import { type EvidenceGrade, EvidenceGradeEnum, type GuildVerdict, GuildVerdictEnum } from "./enums";
 
+/** The Clerk's verdict: the ruling, how sure the Clerk is, and where the wizards agreed and split. When no verdict could be reached, it says so. */
 export interface VerdictOutput {
   stance: GuildVerdict;
   confidence: number;
@@ -20,6 +21,7 @@ export interface VerdictOutput {
 export { type GuildVerdict, GuildVerdictEnum } from "./enums";
 export { type EvidenceGrade, EvidenceGradeEnum } from "./enums";
 
+/** The Clerk's verdict: the ruling, how sure the Clerk is, and where the wizards agreed and split. When no verdict could be reached, it says so. */
 export const VerdictOutputInsertSchema = z.object({
   stance: GuildVerdictEnum,
   confidence: z.number().min(0).max(1),

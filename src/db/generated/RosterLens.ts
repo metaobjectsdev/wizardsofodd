@@ -4,11 +4,13 @@
 
 import { z } from "zod";
 
+/** The full name of one wizard at the table, as the Clerk's instructions list them. */
 export interface RosterLens {
   fullName: string;
   last: boolean;
 }
 
+/** The full name of one wizard at the table, as the Clerk's instructions list them. */
 export const RosterLensInsertSchema = z.object({
   fullName: z.string().min(1),
   last: z.boolean(),

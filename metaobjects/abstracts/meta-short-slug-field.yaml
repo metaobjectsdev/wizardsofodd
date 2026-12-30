@@ -1,5 +1,3 @@
-# Abstract field for URL-safe opaque short slugs.
-#
 # Concrete fields reference this via `extends: shortSlug` to inherit:
 #   maxLength: 8
 #   validator.required (slugs are never empty)
@@ -23,6 +21,7 @@ metadata:
   children:
     - field.string:
         name: shortSlug
+        description: "The short code that names a council in its share link. It leaves out letters and digits that look alike."
         abstract: true
         maxLength: 8
         children:

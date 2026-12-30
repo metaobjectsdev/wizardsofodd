@@ -1,9 +1,10 @@
-# VerdictOutput — the Clerk's synthesized verdict, emitted via tool_use.
+# Emitted via tool_use.
 metadata:
   package: wizardsofodd
   children:
     - object.value:
         name: VerdictOutput
+        description: "The Clerk's verdict: the ruling, how sure the Clerk is, and where the wizards agreed and split. When no verdict could be reached, it says so."
         children:
           - field.enum:
               name: stance
@@ -11,6 +12,7 @@ metadata:
               required: true
           - field.float:
               name: confidence
+              description: "How sure the Clerk is, from 0 to 1."
               required: true
               # Enforce the 0–1 calibration the prompts promise, so an
               # out-of-range value can't reach the tool schema or the UI.
@@ -20,9 +22,11 @@ metadata:
                     max: 1
           - field.string:
               name: takeMarkdown
+              description: "The verdict as a short text, which the visitor reads first."
               required: true
           - field.object:
               name: dissents
+              description: "Which wizards disagree, each with a reason."
               objectRef: Dissent
               isArray: true
               required: true
@@ -32,12 +36,15 @@ metadata:
               required: true
           - field.string:
               name: agreements
+              description: "The points on which the wizards agree."
               isArray: true
               required: false
           - field.string:
               name: splits
+              description: "The points on which the wizards really disagree, without saying who holds which view."
               isArray: true
               required: false
           - field.string:
               name: verifyNote
+              description: "A reminder to check important facts before acting on them."
               required: false

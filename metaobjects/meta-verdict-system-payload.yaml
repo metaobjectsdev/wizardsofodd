@@ -1,16 +1,14 @@
-# Payload for the Clerk's verdict system prompt.
-#
-# `roster` is the structured list of wizards (fullName + a `last` flag), each a
-# RosterLens; the verdict system template joins the roster with its own ", "
-# separator via {{^last}}, {{/last}}, so the comma-joining prose lives IN the
-# template — visible to `meta verify` — instead of a code-side .join(", ").
-# Replaces the old pre-joined rosterJoined string and the never-rendered
-# `wizards` value-object list.
+# `roster` is a structured list; the verdict system template joins the roster with
+# its own ", " separator via {{^last}}, {{/last}}, so the comma-joining prose
+# lives IN the template — visible to `meta verify` — instead of a code-side
+# .join(", "). Replaces the old pre-joined rosterJoined string and the
+# never-rendered `wizards` value-object list.
 metadata:
   package: wizardsofodd
   children:
     - object.value:
         name: VerdictSystemPayload
+        description: "What is filled into the Clerk's instructions for each council: the names of the wizards at the table."
         children:
           - field.object:
               name: roster

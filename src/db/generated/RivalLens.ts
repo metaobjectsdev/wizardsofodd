@@ -4,11 +4,13 @@
 
 import { z } from "zod";
 
+/** The name of one rival, as a wizard's instructions list the wizards they tend to bicker with. */
 export interface RivalLens {
   name: string;
   last: boolean;
 }
 
+/** The name of one rival, as a wizard's instructions list the wizards they tend to bicker with. */
 export const RivalLensInsertSchema = z.object({
   name: z.string().min(1).max(128),
   last: z.boolean(),

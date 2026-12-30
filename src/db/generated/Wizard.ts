@@ -4,6 +4,7 @@
 
 import { z } from "zod";
 
+/** One member of the Guild: their name, their way of thinking and the rivals they bicker with. */
 export interface Wizard {
   id: string;
   name: string;
@@ -16,6 +17,7 @@ export interface Wizard {
   defaultEnabled: boolean;
 }
 
+/** One member of the Guild: their name, their way of thinking and the rivals they bicker with. */
 export const WizardInsertSchema = z.object({
   id: z.string().min(1).max(32),
   name: z.string().min(1).max(128),

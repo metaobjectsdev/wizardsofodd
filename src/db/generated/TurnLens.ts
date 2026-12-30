@@ -5,6 +5,7 @@
 import { z } from "zod";
 import { type WizardStance, WizardStanceEnum } from "./enums";
 
+/** What one wizard has said, as it is passed on to the wizards who speak later and to the Clerk. */
 export interface TurnLens {
   wizardId: string;
   wizardName: string;
@@ -16,6 +17,7 @@ export interface TurnLens {
 
 export { type WizardStance, WizardStanceEnum } from "./enums";
 
+/** What one wizard has said, as it is passed on to the wizards who speak later and to the Clerk. */
 export const TurnLensInsertSchema = z.object({
   wizardId: z.string().min(1).max(32),
   wizardName: z.string().min(1).max(128),

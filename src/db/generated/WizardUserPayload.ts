@@ -6,6 +6,7 @@ import { z } from "zod";
 import { type SourceLens, SourceLensInsertSchema } from "./SourceLens";
 import { type TurnLens, TurnLensInsertSchema } from "./TurnLens";
 
+/** What a wizard is given to answer: the visitor's question, what the earlier wizards said and any web sources found. */
 export interface WizardUserPayload {
   question: string;
   prior?: TurnLens[] | undefined;
@@ -14,6 +15,7 @@ export interface WizardUserPayload {
   hasSources: boolean;
 }
 
+/** What a wizard is given to answer: the visitor's question, what the earlier wizards said and any web sources found. */
 export const WizardUserPayloadInsertSchema = z.object({
   question: z.string().min(1).max(600),
   prior: z.array(TurnLensInsertSchema).optional(),

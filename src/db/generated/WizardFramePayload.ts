@@ -5,12 +5,14 @@
 import { z } from "zod";
 import { type WizardOutput, WizardOutputInsertSchema } from "./WizardOutput";
 
+/** One wizard's answer together with the wizard's name, so that the page can show it as soon as it arrives. */
 export interface WizardFramePayload {
   wizardId: string;
   wizardName: string;
   take: WizardOutput;
 }
 
+/** One wizard's answer together with the wizard's name, so that the page can show it as soon as it arrives. */
 export const WizardFramePayloadInsertSchema = z.object({
   wizardId: z.string().min(1).max(32),
   wizardName: z.string().min(1).max(128),

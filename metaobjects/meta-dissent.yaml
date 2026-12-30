@@ -1,9 +1,9 @@
-# Dissent — one wizard's disagreement attached to a verdict.
 metadata:
   package: wizardsofodd
   children:
     - object.value:
         name: Dissent
+        description: "One wizard's disagreement, noted in the verdict with the reason for it."
         children:
           - field.string:
               name: wizardId

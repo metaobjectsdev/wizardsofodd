@@ -1,5 +1,3 @@
-# SpendLedger — what the site has spent on LLM calls, per UTC day and scope.
-#
 # One row per (day, scope). The scope is "all" for the whole site, "i:<ip hash>"
 # for one source address and "v:<visitor id>" for one visitor cookie, so a council
 # is admitted against every limit by ONE conditional UPDATE (src/spend/ledger.ts):
@@ -12,6 +10,7 @@ metadata:
   children:
     - object.entity:
         name: SpendLedger
+        description: "The daily record of councils let in and money spent, kept for the whole site, for each internet address and for each visitor, with the failed bot checks of each address. The limits are checked against it."
         children:
           - source.rdb:
               table: spend_ledger
@@ -21,26 +20,27 @@ metadata:
               required: true
           - field.string:
               name: scope
+              description: "Whom the record is for: the whole site, one internet address or one visitor."
               maxLength: 66          # "v:" + a 64-char visitor id
               required: true
-          # Councils admitted (the daily count ceilings).
           - field.int:
               name: councils
+              description: "How many councils were let in that day."
               required: true
               default: 0
-          # Settled cost of finished LLM calls.
           - field.long:
               name: spentMicroUsd
+              description: "What finished answers have cost, in millionths of a US dollar."
               required: true
               default: 0
-          # Worst-case cost still held by councils in flight.
           - field.long:
               name: reservedMicroUsd
+              description: "The most that councils still under way may cost, set aside in millionths of a US dollar."
               required: true
               default: 0
-          # Failed Turnstile challenges (counted on "i:" scopes only).
           - field.int:
               name: turnstileFailures
+              description: "How many bot checks failed that day. Counted only for an internet address."
               required: true
               default: 0
           - identity.primary:

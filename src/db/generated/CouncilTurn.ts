@@ -12,20 +12,31 @@ import { type SourceLens, SourceLensInsertSchema } from "./SourceLens";
 import { WizardStanceEnum } from "./enums";
 
 export const councilTurns = sqliteTable(CouncilTurnNames.sources.primary.table, {
+  /** The short code that names a council in its share link. It leaves out letters and digits that look alike. */
   councilId: text(CouncilTurnNames.fields.councilId.column).notNull(),
+  /** The turn's place in the council, counted from 1. */
   ordinal: integer(CouncilTurnNames.fields.ordinal.column).notNull(),
   /**
+   * No longer used: every turn records 0. It once counted rounds of follow-up questions.
+   *
    * @deprecated true
    */
   round: integer(CouncilTurnNames.fields.round.column).notNull().default(0),
   wizardId: text(CouncilTurnNames.fields.wizardId.column).notNull(),
   wizardName: text(CouncilTurnNames.fields.wizardName.column).notNull(),
+  /** Whether the wizard answered or could not. */
   kind: text(CouncilTurnNames.fields.kind.column, { enum: ["wizard", "error"] as const }).notNull(),
+  /** Where a wizard stands on the question. A wizard who could not answer is recorded as abstaining. */
   stance: text(CouncilTurnNames.fields.stance.column, { enum: ["supports", "opposes", "complicates", "reframes", "abstains"] as const }).notNull().default("abstains"),
+  /** The text the visitor reads. */
   takeMarkdown: text(CouncilTurnNames.fields.takeMarkdown.column).notNull(),
+  /** The answer in one line. */
   oneLineSummary: text(CouncilTurnNames.fields.oneLineSummary.column).notNull(),
+  /** How sure the wizard is, from 0 to 1. */
   confidence: real(CouncilTurnNames.fields.confidence.column).notNull().default(0),
+  /** The main points of the answer. */
   keyClaims: text(CouncilTurnNames.fields.keyClaims.column, { mode: "json" }).$type<string[]>().notNull().default([]),
+  /** The web sources the answer cites. */
   citations: text(CouncilTurnNames.fields.citations.column, { mode: "json" }).$type<SourceLens[]>(),
 }, (table) => [
   primaryKey({ columns: [table.councilId, table.ordinal] }),
@@ -37,6 +48,7 @@ export const councilTurnsRelations = relations(councilTurns, ({ one }) => ({
   council: one(councils, { fields: [councilTurns.councilId], references: [councils.id] }),
 }));
 
+/** One wizard's turn in a council: the answer they gave, or a note that they could not answer. */
 export type CouncilTurn = InferSelectModel<typeof councilTurns>;
 export type CouncilTurnInsert = InferInsertModel<typeof councilTurns>;
 export type CouncilTurnUpdate = Partial<CouncilTurnInsert>;
@@ -45,6 +57,7 @@ export type CouncilTurnKind = "wizard" | "error";
 export const CouncilTurnKindEnum = z.enum(["wizard", "error"]);
 export { type WizardStance, WizardStanceEnum } from "./enums";
 
+/** One wizard's turn in a council: the answer they gave, or a note that they could not answer. */
 export const CouncilTurnInsertSchema = z.object({
   councilId: z.string().min(1).max(8).regex(new RegExp("^(?:^[abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789]{8}$)$")),
   ordinal: z.number().int(),
@@ -60,6 +73,7 @@ export const CouncilTurnInsertSchema = z.object({
   citations: z.array(SourceLensInsertSchema).optional(),
 });
 
+/** One wizard's turn in a council: the answer they gave, or a note that they could not answer. */
 export const CouncilTurnUpdateSchema = z.object({
   round: z.number().int().optional(),
   wizardId: z.string().min(1).max(32).optional(),

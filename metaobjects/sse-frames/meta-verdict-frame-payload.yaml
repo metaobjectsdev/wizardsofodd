@@ -1,10 +1,10 @@
-# Envelope value-object carried by the SSE `verdict` event.
-# The Clerk's synthesized verdict closes out the council.
+# Carried by the SSE `verdict` event.
 metadata:
   package: wizardsofodd
   children:
     - object.value:
         name: VerdictFramePayload
+        description: "The verdict, as it is sent to the visitor's page."
         children:
           - field.object:
               name: verdict
