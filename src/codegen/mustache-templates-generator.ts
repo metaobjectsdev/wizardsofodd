@@ -44,6 +44,7 @@ function walk(dir: string): string[] {
 export const mustacheTemplates = (): Generator => ({
   name: "mustache-templates",
   target: "render",
+  inputs: [TEMPLATES_DIR],
   generate: oncePerRun((): EmittedFile[] => {
     const files = walk(TEMPLATES_DIR).sort();
     const entries: Record<string, string> = {};

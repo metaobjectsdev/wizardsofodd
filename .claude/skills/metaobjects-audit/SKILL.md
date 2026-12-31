@@ -49,7 +49,7 @@ fails that cost test is acceptable, not a defect.
 | `references/prompt-anti-patterns.md` | Axis D: the project builds text sent to an LLM or parses a reply. |
 | `references/vocabulary-hygiene.md` | Axis I: retired or deprecated authoring forms, custom vocabulary, vocabulary opportunities. |
 | `references/requirements.md` | Axis E2: the project declares `requirement.*` nodes. |
-| `references/typescript.md`, `java.md`, `kotlin.md`, `csharp.md`, `python.md` | The server port the project uses (only the ports in the project's stack are installed). |
+| TypeScript `references/typescript.md`, Java `java.md`, Kotlin `kotlin.md`, C# `csharp.md`, Python `python.md`, Rust `rust.md` | The server port the project uses (only the ports in the project's stack are installed). |
 
 ## Phase 0: triage
 
@@ -57,15 +57,42 @@ fails that cost test is acceptable, not a defect.
   `@metaobjectsdev/*` / `com.metaobjects:*` / `metaobjects` / `MetaObjects.*` dependencies.)
 - Count metadata source lines and every `@generated` / `DO NOT EDIT` file in the repo.
 - Run the owned-generators check and the version check below.
+- On TypeScript, run `npx meta verify --format json` and read its `antiPatterns` rows first:
+  six of its rules are this audit's findings already measured (below).
 - Classify the project **Greenfield** (none or minimal), **Partial** or **Deep**, and take
   the matching path.
 
+### What `meta verify` already measures (TypeScript)
+
+Never re-derive these by hand, and never check imports file by file: the tool judges a whole
+category at a time, and each row names the change that clears it.
+
+| Advisory rule | What it means | What the project does |
+|---|---|---|
+| `unconsumed-generator` | Generated output with no consumer: a whole category (one generator) that nothing outside generated code and tests imports | Add the name to `generatorsOff` in `metaobjects.config.ts`; remove it again when code needs the category (`metaobjects-codegen`, "Turning a whole category off") |
+| `stock-generator-copy` | An owned copy identical to the reference: upstream already ships the capability unchanged | Import the packaged generator (the row names the import line) and `meta eject --undo` the copy |
+| `retyped-generated-name` | A string literal equal to a name a generated names module exports, in a file that does not import it | Import the constant |
+| `enum-literal` | A declared enum member typed as a string where the generated enum constant exists (drift signature 13) | Use the constant |
+| `table-name` | A declared table name typed inside SQL text in a string or template literal (drift signature 11) | Use the names constant |
+| `ship-without-verify` | A deploy, release or publish script in `package.json` that never runs `meta verify` | Run `meta verify` first and stop on failure |
+| `gen-before-verify` | A script that runs `meta gen` before `meta verify`, so the drift is regenerated away | Verify first; regenerate as a separate step |
+
+Report them as findings in the audit (`generated-output-unconsumed`,
+`owned-generator-stock-copies`, and drift signatures 11 and 13 in `references/drift-signatures.md`),
+with the tool's count, not a new hunt. A finding the project has declined carries a one-line reason in
+`verify.antiPatternIgnore`; read the reason before raising it again.
+
+**This skill is installed, not copied.** `meta init --docs-only --refresh-docs` installs it
+with the MetaObjects version stamped in the agent-context manifest, and refreshes it on
+upgrade. A copy committed by hand in another directory goes stale: report it as a finding
+and delete it.
+
 ### Owned generators
 
-Find which generators the project owns at `codegen/generators/*` (through `meta eject`, or
-`meta init` on a CLI before 1.0.4) and which it imports from
-`@metaobjectsdev/codegen-ts/generators`. Both are supported from 1.1. The import is the right
-choice for a generator the project does not change, and is never a finding by itself.
+Find which generators the project owns at `codegen/generators/*` (copied in by `meta eject`,
+or by an older `meta init`) and which it imports from `@metaobjectsdev/codegen-ts/generators`.
+The import is the right choice for a generator the project does not change, and is never a
+finding by itself.
 
 Every port owns generators the same way. Run each port's listing (TypeScript
 `meta eject --list --format text`, Python `metaobjects gen --list`, Java / Kotlin
@@ -84,10 +111,8 @@ proves:
   `--format text` (or as the `runtimeCopy` array inside the row's `source` object in
   `meta gen --list --format json`); a listing with no runtime rows is not evidence that the
   adapter is unmodified.
-- **A 1.0.x install.** An import of `entityFile` / `queriesFile` / `routesFile` / `barrel`
-  fails to load there, because 1.0 removed those four and 1.1 restored them. That is an
-  upgrade blocker, fixed by upgrading to 1.1 or by `meta eject <name>` if the project has to
-  stay on 1.0.x.
+- **A 1.0.x install** cannot import `entityFile` / `queriesFile` / `routesFile` / `barrel`:
+  an upgrade blocker, fixed by upgrading or by `meta eject <name>`.
 - **One total across every port:** unmodified owned-generator lines over all owned-generator
   lines, where unmodified counts only copies proven unmodified. Report the proven copies
   together as one finding, `owned-generator-stock-copies`, listing each copy and its port's
@@ -101,8 +126,8 @@ Java, Python or C# backend, say), list every MetaObjects package across every ec
 record each resolved version.
 
 **The version lines differ by ecosystem, so drift cannot be judged by eye.** npm, PyPI and
-NuGet are on `0.x` / `1.x` and Maven on `7.x` / `8.x`: a `0.12` beside a `7.7` looks fine and
-can be badly out of step. Compare instead:
+NuGet are on `1.x` and Maven on `8.x` (the Maven major is always the npm major plus 7): a `1.2`
+beside an `8.1` looks fine and can be out of step. Compare instead:
 
 - **The `metamodelVersion` each port reports** (the shared spec version on the registry
   manifest). A mismatch is real cross-language drift and a finding: the ports disagree on
@@ -177,7 +202,7 @@ Then synthesize the findings into the tiered roadmap and write both artifacts.
 | **CODEGEN CANDIDATE (partial)** | Generatable data layer, bespoke presentation. | Generate data layer; keep viz hand-written. |
 | **DYNAMIC-RUNTIME CANDIDATE** | Behavior that could be metadata-driven at runtime. | Assess runtime-metadata feasibility. |
 | **ACCEPTABLE (one-off)** | A hand-written layer the metadata could own, but an owned generator for it would cost more lines than it replaces, no more instances are expected, and nothing drifts silently (it reads typed generated properties). | Report as acceptable. Not a defect, not a recommendation to generate. Re-class if it recurs or drift appears. |
-| **BESPOKE (keep)** | Genuine custom: irreducible SQL (recursive CTEs, window functions, set ops — NOT plain count/sum/avg rollups, which are `origin.aggregate` on a projection), graph, SSE, auth, search, viz. | Leave hand-written — still import generated types. |
+| **BESPOKE (keep)** | Genuine custom: irreducible SQL (recursive CTEs, window functions, set ops — NOT plain count/sum/avg rollups, which are `origin.aggregate` on a projection), graph, SSE, authentication mechanism (token or session verification, resolving the actor), search, viz. **Not authorization:** a permission or role check typed into a handler is a finding (`handwritten-authorization-check`) — declare an `operation.command` or `operation.query` with `@permission` so the generated service asks the policy. | Leave hand-written — still import generated types. |
 | **VOCAB CANDIDATE (advisory)** | A recurring, closed hand-coded pattern (parallel integration modules / an ad-hoc string discriminator) that project-registered vocabulary — a custom subtype/attr via a provider — plus a small owned generator would own. | Propose the provider + `metadata_sketch`; apply the ADR-0037 ordered test; advisory only. |
 
 **A hand-written component that derives from generated metadata cannot drift: flag it as
@@ -195,6 +220,14 @@ A demo-data route has nothing to replace: classify it "candidate (future), not D
   eject it and customize the copy; a new shape → author a declarative template-spec or a
   custom generator from the metadata; cannot be modelled → hand-write, still importing the
   generated types.
+- **An owned copy whose capability upstream now ships.** A generator the project wrote or
+  forked because the reference lacked something, where the current reference (or a
+  vocabulary it added since) now covers it, is a finding (`owned-generator-superseded`):
+  compare the copy's header and purpose with `meta gen --list` and `meta types` on the
+  installed release, and recommend the import plus any vocabulary that replaces project
+  attributes.
+- **Generated output with no consumer** is a finding per category, from the
+  `unconsumed-generator` advisory (Phase 0); never per file.
 - **Generator gaps.** Are missing generators blocking the biggest wins? Recommend per gap:
   own and customize, author a template-spec, fix upstream, or a stopgap. Cost-test every
   recommendation to generate (`metaobjects-codegen`, `references/owning-generators.md`): an
@@ -278,7 +311,7 @@ before hand-written code is deleted.
 
 | Field | Content |
 |---|---|
-| `id` | stable kebab id (e.g. `handwritten-crud-route`, `manual-zod-validator`, `enum-literal-spelling`, `unguarded-status-transition`, `owned-generator-stale`) |
+| `id` | stable kebab id (e.g. `handwritten-crud-route`, `handwritten-authorization-check`, `manual-zod-validator`, `enum-literal-spelling`, `unguarded-status-transition`, `owned-generator-stale`) |
 | `title` | "you hand-wrote X that metadata can generate / model" |
 | `pillar` | `codegen` / `runtime` / `drift` / `prompt` |
 | `surface` | `entity` / `route` / `validator` / `repository` / `dto` / `hooks` / `prompt` / `migration` |

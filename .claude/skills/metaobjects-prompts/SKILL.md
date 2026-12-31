@@ -21,6 +21,9 @@ same machinery renders any text artifact: emails, exports, docs, `llms.txt`.
 - **Prompt text never lives in metadata or in code.** `@textRef` names it and a provider
   resolves it; values come from the payload, never from string formatting at the call site.
 - **Wording that varies is payload data and flags, never prose branched in a service.**
+- **A prompt's payload may not reach a credential.** A field with `@secret` (or `view.password`),
+  inherited, nested or copied through an origin, is the load error `ERR_PROMPT_PAYLOAD_CREDENTIAL`.
+  Take the field out of the payload; do not remove the mark or pass the value in as text.
 - **`@responseRef` on a `template.prompt` is what generates the reply side** (response type,
   format fragment, parsers). For a raw chat reply use the tolerant extract; the strict parse
   is for a guaranteed bare-JSON body. A `template.output` never has a reply side.
@@ -31,7 +34,8 @@ same machinery renders any text artifact: emails, exports, docs, `llms.txt`.
 
 ## Reference files — open the one for your server language
 
-Only the files for the server languages in this project's stack are installed.
+Only the files for the server languages in this project's stack are installed, plus the payload
+example, which every stack gets.
 
 | File | Open it when |
 |---|---|
@@ -40,6 +44,7 @@ Only the files for the server languages in this project's stack are installed.
 | `references/kotlin.md` | the project's server language is Kotlin |
 | `references/csharp.md` | the project's server language is C# |
 | `references/python.md` | the project's server language is Python |
+| `references/payload-example.md` | you want a complete payload and prompt declaration (every stack) |
 
 ## Touching a hand-built prompt? Migrate it, don't extend it
 
@@ -111,43 +116,24 @@ payload goes on the sourceless projection. Projections in general are covered by
 Declaring the shape is what makes payload bloat visible: adding a field to the prompt is a
 diff on the declared shape.
 
-```json
-{
-  "metadata.root": {
-    "package": "acme::blog",
-    "children": [
-      {
-        "object.value": {
-          "name": "WelcomePayload",
-          "children": [
-            { "field.string": { "name": "displayName" } },
-            { "field.long": { "name": "postCount" } },
-            { "field.object": { "name": "posts", "@objectRef": "PostSummary",
-              "isArray": true } }
-          ]
-        }
-      },
-      {
-        "object.value": {
-          "name": "PostSummary",
-          "children": [
-            { "field.string": { "name": "title" } }
-          ]
-        }
-      },
-      {
-        "template.prompt": {
-          "name": "WelcomePrompt",
-          "@payloadRef": "WelcomePayload",
-          "@textRef": "lobby/welcome",
-          "@format": "xml",
-          "@maxTokens": 500
-        }
-      }
-    ]
-  }
-}
-```
+**Link a payload field to the entity field it is filled from.** A field the call site fills from
+an entity (`payload.name = customer.name`) declares `extends: "Customer.name"`. Unlinked, a
+rename of the entity field leaves the payload's own copy matching the template, and the template
+drift check stays green while the prompt degrades. A field no entity owns (the user's question, a
+date the caller computes) stays free-standing.
+
+**Build each payload in one function**, called by the production path and by the snapshot tests.
+A payload assembled inline and again in a test helper means the tests exercise a copy production
+does not run.
+
+**Model settings are metadata.** Declare the model id in `@model` and the budget in `@maxTokens`
+on the `template.prompt` (a `template.toolcall` has `@maxTokens` only). The call reads them from
+there: on TypeScript `promptRender()` exports them as `<Name>Settings`; on the other ports read
+the attributes of the loaded template node. A model id or `max_tokens` typed into the HTTP
+client is a second spelling, and the commonest one to go stale. A generator you own that makes
+the call reads the attributes too.
+
+A complete payload and prompt declaration is in `references/payload-example.md`.
 
 ## Prompt text is external and provider-resolved
 

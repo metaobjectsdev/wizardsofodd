@@ -17,12 +17,14 @@ crosses to Node; per-port `gen`/codegen stays native to the language.
 - Output format
 - The workflow
 - Renames and destructive changes
+- Fixed rows (reference data)
 - Dialects
 - Live-DB drift: `meta verify --db`
 - Index modeling (Postgres)
 - Projection views (generated view DDL)
-- DDL-ownership escape valves (`@sql` / `@unmanaged`) — #208
+- DDL-ownership escape valves (`@sql` / `@unmanaged`)
 - Adopting an existing database (non-destructive)
+- Ratchet lints for what `verify` cannot see
 - Not yet shipped
 
 ## Install (Node, dev-only)
@@ -30,8 +32,10 @@ crosses to Node; per-port `gen`/codegen stays native to the language.
 ```bash
 npm install --save-dev @metaobjectsdev/cli @metaobjectsdev/migrate-ts
 npm install --save-dev pg                       # Postgres
-npm install --save-dev @libsql/kysely-libsql    # SQLite under Node (Bun needs nothing)
+npm install --save-dev @libsql/kysely-libsql    # SQLite: remote libsql: URLs, `verify --replay`, or Node before 22.13
 ```
+
+A local SQLite file needs no driver on Node 22.13 or later (built-in `node:sqlite`) or on Bun.
 
 Install the driver in the **same package** as `@metaobjectsdev/cli`: the CLI loads it
 from its own install location. In a monorepo that is the package that depends on the CLI,
@@ -109,8 +113,8 @@ meta migrate baseline --from-db --db postgresql://... --dialect postgres
 2. **Review the SQL.** Read the emitted `up.sql` (forward) and `down.sql`
    (rollback) before applying. Destructive changes (drop column / drop table) are
    opt-in — the engine refuses them until you allow each kind by name (`--allow`,
-   below), and an ambiguous rename-vs-drop+add aborts unless you declare the rename
-   or choose with `--on-ambiguous`. It never guesses.
+   below). A drop beside an add stops the run until the model records the rename or
+   you allow that drop. It never guesses.
 
 3. **Apply** the pending migrations against the DB; migration history is tracked in
    a ledger table:
@@ -127,35 +131,72 @@ meta migrate baseline --from-db --db postgresql://... --dialect postgres
 ## Renames and destructive changes
 
 A renamed field or object is a renamed column or table, and the diff cannot tell that
-from a drop plus an add unless the names are close. Declare the rename and the data is
-kept:
+from a drop plus an add. Record the old name on the item itself, and the data is kept:
 
-```bash
-meta migrate --dialect postgres --slug rename-origin --rename-column shipment.origin_city=origin_port
-meta migrate --dialect postgres --slug rename-stop   --rename-table stop=port_call
+```yaml
+- field.string:
+    name: originPort
+    "@renamedFrom": { name: "acme::shipping::Shipment.originCity" }
 ```
 
-- `--rename-column [schema.]table.old=new` and `--rename-table [schema.]old=new` are
-  repeatable. For a column, `table` is the table's name in the metadata, so it is the
-  **new** name when the table is renamed in the same run. A declared rename needs no
-  `--allow drop-column`, and one that finds nothing to rename is refused rather than
-  falling back to drop and add. Change a column's type, nullability or default in a
-  later run, not in the rename's.
+- The value is the item's old full name: `pkg::Object` or `pkg::Object.member`. When the
+  model declares the physical name and that is what changed, the key is `column`
+  (`"public.shipments.origin_city"`), `table` or `view` (`"public.stops"`), always with the
+  schema, `public` when the model names none.
+- Several old names go in one string, separated by commas.
+- **If you forget it, `meta migrate` writes nothing and prints the line to add.** Paste it into
+  the item it names, at the indent of that item's other keys, and run the same command again.
+- Leave the line in place. It is used only where a database still has the old name;
+  `meta verify --db <url>` says which databases do. Delete it only when the old name is in use
+  again (`ERR_RENAMED_FROM_IN_USE`).
+- Change a column's type, nullability or default in a later run, not in the rename's.
+- `verify` lists what a rename leaves for you to do (`WARN_RENAMED_FROM_*`): a topic or
+  collection, keys in stored JSON, a derived permission name. These never fail a build.
+- `--rename-column`, `--rename-table` and `--on-ambiguous` are deprecated: they fix one database
+  and leave the next one to lose its data.
 - `--allow <csv>` permits a destructive change by kind. A refusal names the token it
   needs. The tokens: `drop-column`, `drop-table`, `type-change`, `drop-index`, `drop-fk`,
   `drop-check`, `drop-view`, `drop-view-cascade`, `drop-column-read-by-view`,
   `adopt-view`, `nullable-to-not-null`, `drop-identity-default`, `drop-comment`,
-  `drop-unmanaged`. Changing an enum's values replaces its CHECK, so it needs
+  `drop-unmanaged`. `drop-column:<schema.table.column>` and `drop-table:<schema.table>`
+  permit one named drop. Changing an enum's values replaces its CHECK, so it needs
   `--allow drop-check`. `drop-column` deletes the column's data: for a rename use
-  `--rename-column`, never `--allow drop-column`.
-- `--on-ambiguous abort|rename|drop-add` (default `abort`) decides a pair the
-  heuristic offers as a possible rename. Declaring the rename is clearer than `rename`.
-- `migrate.allow` and `migrate.onAmbiguous` in `.metaobjects/config.json` set the same
-  things for every run. Prefer the flag: a standing allowance hides the next destructive
+  `@renamedFrom`, never `--allow drop-column`.
+- `migrate.allow` in `.metaobjects/config.json` sets the same thing for every run. Prefer the flag: a standing allowance hides the next destructive
   change from review.
 
 `docs/features/migrations-and-drift.md`, "Renames and populated tables", covers what a
 rename carries with it (constraint names, views) and changes that need a backfill.
+
+## Fixed rows (reference data)
+
+Rows the app needs in every environment (order statuses, countries, message texts) go in a file in
+`rows/`, beside the model. Never hand-write `INSERT`s for them in a migration.
+
+```yaml
+# rows/OrderStatus.yaml
+shop::OrderStatus:
+  rows:
+    - { code: open,    label: Open, "@renamedFrom": new }   # new becomes open, keeps its id
+    - { code: shipped, label: Shipped }
+  delete:
+    - { code: lost }
+```
+
+- Then run `meta migrate --slug <name>` as for a schema change. It writes the rows after the schema changes.
+- Do not give ids, keys or an order. Rows match by the model's unique key (`identity.secondary`), and
+  a reference is written as the other row's key: `status: open`.
+- A row that must go moves from `rows` to `delete` and stays there. Taking it out of both stops
+  `meta migrate`, which prints the line to paste.
+- A delete stops the whole migration while another row still uses the row. Move that data in a
+  migration of its own first; do not remove the check.
+- `once: true` beside `rows` is for texts people may edit: a missing row is added, an existing one
+  never changed.
+- `key: <name>` is needed only when `meta migrate` asks for it.
+- `meta verify --db` fails on a missing row, a changed value or a deleted row that is still there.
+- Postgres, SQLite and D1. Not for large data, secrets, or values that differ per environment.
+
+`docs/features/fixed-rows.md` has worked examples and the limits.
 
 ## Dialects
 
@@ -234,7 +275,7 @@ can't express, use the `@sql` escape below rather than a hand-edited migration
 file — that keeps the view tool-managed (emitted, fingerprinted, drift-checked)
 instead of accidentally unmanaged.
 
-## DDL-ownership escape valves (`@sql` / `@unmanaged`) — #208
+## DDL-ownership escape valves (`@sql` / `@unmanaged`)
 
 Two mutually-exclusive `source.rdb` attributes express *who owns a DB object's
 DDL* (ADR-0043). They are the escape from "a projection's view is always
@@ -302,6 +343,44 @@ schema without a rewrite:
   `ON DELETE`/`ON UPDATE` behavior when the model declares no `relationship.*` for
   that FK (a relationship's explicit action or subtype default otherwise supplies
   it, whichever side of the FK declares the relationship).
+
+## Ratchet lints for what `verify` cannot see
+
+`verify` compares artifacts with the metadata, so it passes a model that is consistently
+wrong, such as a UUID column modeled as `field.string` with `@dbColumnType: uuid`. For a rule
+like that, add a project-local CI lint over the metadata sources. A grep is enough:
+
+```
+# fail the build if any field.string carries @dbColumnType: uuid.
+# Illustrative: tune the matcher to your source format (canonical JSON or sigil-free YAML).
+! grep -rEzl '"field\.string"[^}]*"@dbColumnType"[^}]*"uuid"' metaobjects/
+```
+
+Make it a ratchet: it stays red until the last offending field is `field.uuid`, so it is both
+the migration's completion check and a permanent guard against the smell coming back.
+
+The other rule worth a ratchet is **no physical name as a literal**. Nothing in `verify`
+reads the code you wrote: `--codegen` compares generated files with a fresh generation and
+`--db` compares the database with the metadata. Build the alternation from the metadata's own
+`@table` / `@view` / `@column` values and fail on any hit outside generated output:
+
+```
+# fail the build if a declared physical name is spelled in hand-written source.
+# Illustrative: generate the alternation from your metadata. A typed ORM handle never matches.
+! grep -rEn '"(orders|created_at|purpose_code)"' src/ --exclude-dir=generated
+```
+
+The fix for a hit is the `<Entity>Names` constant (`metaobjects-runtime-ui`).
+
+An **enum member as a literal** takes the same ratchet, one alternation per enum built from its
+`@values`. Scope it to the enum's own field so an ordinary word does not match, and exempt a
+test that pins the wire value on purpose. On TypeScript `meta verify` already advises on these
+(`enum-literal`); this is the form for the other ports, or to make it fail:
+
+```
+# fail the build if a member of Order.status is typed as a string in hand-written source.
+! grep -rEn "status['\"]?[^a-zA-Z]{1,8}['\"](PENDING|PAID)['\"]" src/ --exclude-dir=generated
+```
 
 ## Not yet shipped
 
