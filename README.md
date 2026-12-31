@@ -161,3 +161,5 @@ More: [`docs/architecture.md`](docs/architecture.md) · [`docs/how-metaobjects-i
 Live and deployed on Cloudflare Workers. This is a **reference project**: the app's feature
 set is intentionally frozen; bug reports and doc PRs are welcome, and questions about MetaObjects
 itself go to [metaobjects.dev](https://metaobjects.dev). Licensed under Apache-2.0.
+
+Using MetaObjects? [Tell us what you're building](https://github.com/metaobjectsdev/wizardsofodd/issues/new), and star the project if it helps you.
