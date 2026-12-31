@@ -35,10 +35,12 @@ npm-debug.log*
 !.claude/skills/
 .worktrees/
 worker-configuration.d.ts
-# MetaObjects agent context — track the always-on + manifest, keep other tool state local
+# MetaObjects agent context — track the always-on, manifest + conformance files, keep other tool state local
 /.metaobjects/*
 !/.metaobjects/AGENTS.md
 !/.metaobjects/.agent-context.json
+!/.metaobjects/conformance-check.sh
+!/.metaobjects/conformance-review.md
 # The gen-state MANIFEST (one file per package under .hashes/, since MetaObjects 1.3)
 # is committed on purpose; the snapshot bodies and the per-port generation key
 # (.fingerprint-<port>.json) are not.
