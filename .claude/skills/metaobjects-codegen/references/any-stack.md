@@ -22,11 +22,11 @@ Nothing below needs a new MetaObjects release, a new metamodel attribute, or per
 
 ```bash
 npx meta gen --list --format json --probe   # every generator: layer, framework, what it emits for YOUR model
-npx meta types --type source --kind subtype # the registered sources: only source.rdb
+npx meta types --type source --kind subtype # the registered sources: source.rdb; source.document and source.search load, nothing generates from them
 ```
 
-The dialects are `postgres`, `sqlite`, `d1` (TypeScript only) and `mysql` (codegen and runtime
-only). The HTTP reference generators are `routes` (Fastify) and `routes-hono` (Hono). The UI
+Codegen's dialects are `postgres`, `sqlite` and `mysql` (TypeScript only); Cloudflare D1 is `sqlite`
+there, and `d1` is a `meta migrate` dialect. The HTTP reference generators are `routes` (Fastify) and `routes-hono` (Hono). The UI
 reference generators target React and TanStack. Anything else is this page.
 
 ## 2. Split the app into layers and decide each one
@@ -34,7 +34,7 @@ reference generators target React and TanStack. Anything else is this page.
 | Layer | Always available | When your target is not built in |
 |---|---|---|
 | **model** — types, create/PATCH validation, filter and sort allowlists | yes, in every port, for every store | — |
-| **persistence** — how rows are read and written | Postgres, SQLite, D1; MySQL (TypeScript, Java); a Prisma schema (TypeScript) | §3 |
+| **persistence** — how rows are read and written | Postgres, SQLite, D1; MySQL (TypeScript codegen; TypeScript, Java and Python runtimes); a Prisma schema (TypeScript) | §3 |
 | **api** — the HTTP surface | Fastify, Hono | §4 |
 | **client** — hooks, forms, grids | React, TanStack | §5 |
 
@@ -48,14 +48,16 @@ entity`) only if you need to change what it emits.
 **MySQL (TypeScript).** Set `dialect: "mysql"`. The generated tables, queries and routes
 target `drizzle-orm/mysql-core`, and the ObjectManager runs over `kyselyDriver` or
 `drizzleDriver`. `meta migrate` does not own a MySQL schema, so you write the DDL. Setup,
-the column-type table and the behaviour differences are in `typescript-mysql.md`. On Java,
+the column-type table and the behaviour differences are in the TypeScript page
+`typescript-mysql.md`, installed with a TypeScript server. On Java,
 OMDB's `MySQLDriver` reads and writes MySQL; the generated DTOs and controllers are
 dialect-neutral.
 
 **Prisma as the ORM (TypeScript).** Set `orm: "prisma"` and wire `prismaSchemaFile()`. The
 model then writes `schema.prisma` (Postgres, MySQL, SQLite) beside Zod schemas and types, and
 Prisma runs the database. `meta verify --codegen` and `--db` gate it. Setup, the mapping and
-what it refuses are in `typescript-prisma.md`. Any other ORM (TypeORM, Sequelize, MikroORM) is
+what it refuses are in the TypeScript page `typescript-prisma.md`, installed with a
+TypeScript server. Any other ORM (TypeORM, Sequelize, MikroORM) is
 a generator you write: the Prisma one is a model to copy (`meta eject prisma-schema`).
 
 **A SQL database that speaks another dialect's protocol.** Use that dialect: CockroachDB,
@@ -69,8 +71,8 @@ a SQL database no dialect covers, or a remote API. Model each stored record as a
 
 1. An `object.entity` with an `identity.primary` and **no `source.*` child**. With no source,
    nothing generates a table, queries or routes for it, and `meta migrate` ignores it. It still
-   gets its whole wire contract in every port: the type, the create and PATCH schemas, and the
-   filter allowlist.
+   gets its whole wire contract from the generators you wire: the type, the create and PATCH
+   schemas, and the filter allowlist.
 2. Store-specific settings go in a property bag of your own: any `@name` whose value is a JSON
    object is accepted, for example `"@mongo": { "collection": "orders" }` or
    `"@dynamo": { "table": "orders", "partitionKey": "customerId" }`. Your generator reads it.

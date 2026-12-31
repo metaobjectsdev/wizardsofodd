@@ -25,7 +25,8 @@ Generated files carry the header:
 The header is **informational on this port** — the write decision never reads it. What
 the runner overwrites is decided by `.metaobjects/.gen-state/`: the snapshot body if the
 machine has one (three-way merge), otherwise the committed `.hashes/` (byte-for-byte
-what it wrote ⇒ overwrite; anything else ⇒ refused, exit 1). A sibling file you created
+what it wrote ⇒ overwrite; edited ⇒ merged when the last output can be rebuilt from the
+metadata at HEAD; anything else ⇒ refused, exit 1). A sibling file you created
 (`<Entity>.extra.ts` by convention) is never touched because it is not a path the runner
 records — not because of its name, and not because of the header. Locate generated output at the
 `outDir` (and per-target `outDir` values) declared in `metaobjects.config.ts`. With
@@ -50,6 +51,15 @@ meta verify --codegen --templates --db   # all three drift checks in one pass
 (never fails the build) flagging hand-rolled aggregates, money-as-float, and CHECK
 value-sets against the constructs that replace them.
 
+`meta verify` also gives advice. These findings never fail the build, and each names the exact change:
+`unconsumed-generator` (a whole generator category nothing imports), `stock-generator-copy`
+(an owned generator copy byte-identical to upstream), `retyped-generated-name` (a
+string literal equal to a generated name), `enum-literal` (a declared enum member typed as a
+string), `table-name` (a declared table name typed inside SQL), and `ship-without-verify` / `gen-before-verify` (a `package.json` script that ships
+unverified, or regenerates before it verifies). To adopt them without fixing old findings, run
+`meta verify --write-advisory-baseline` once, then `meta verify --new-only` reports only
+findings new since that baseline. Decline a finding with one line and a reason in the ignore list.
+
 ---
 
 ## Drift signatures (what to grep for)
@@ -64,7 +74,7 @@ here — the table is its second pass, not its definition.
 | `FilterAllowlist` defined by hand | should be the generated `<Entity>FilterAllowlist` |
 | `// keep in sync with` / `// mirrors the` | second-source-of-truth comment — always a finding |
 | camelCase↔snake_case mapping tables | generated views handle this; diff field by field |
-| `@generated` file with hand edits | three-way merge preserves them; review at codegen; never delete |
+| `@generated` file with hand edits | a finding: the TypeScript three-way merge carries them, but the edit belongs in metadata or an owned generator; never delete the file |
 | **Signature 11, the rule — apply it before any row below:** a literal in non-generated code or config that must equal a value the metadata declares or a generator derives, at a site regeneration would NOT break | hunt VALUE-first: build one alternation from the values in `<Entity>.names.ts` + `<Entity>.meta.ts` (`$entity` / `$table` / `$path`; per-field `name` / `label` / `rules` / `options`) and grep the non-generated tree once, then trace each hit to its consumer. The rows below are the three commonest shapes, kept for the second pass — an already-drifted, concatenated or case-transformed literal a value grep cannot see. A shape not listed (a GraphQL field, a queue topic, a cache key, a `COPY` header) is scored by the rule, not skipped |
 | a table / column / index string in a `sql` fragment, a Kysely identifier, or a migration/seed script outside the generated dir | second spelling of a declared physical name — reference `<Entity>.names.ts` (`ProgramNames.fields.<f>.column`, `.indexes.<k>.index`): `generators: [...]` is the COMPLETE list and there is no default suite, so a project scaffolded before 1.0 emits NO names artifact and the missing `namesFile()` is the finding first; a Drizzle column object in its place is resolved, not a finding |
 | the resource path in an API call or mount — `app.get("/subscribers")`, the `/subscribers` inside `fetch("/api/subscribers")`, a TanStack `queryKey` path | second spelling of `$path` on the entity module and its `.meta.ts` twin. The `/api` prefix is NOT part of the finding: the constants surface deliberately carries no prefix member — it is the provider's `baseUrl`, a deployment fact — so the prefix has no constant by design and is never a gap either |
@@ -72,7 +82,7 @@ here — the table is its second pass, not its definition.
 | a form label or a validation limit/message re-typed in hand JSX or a hand validator (`maxLength={255}`, `"Email is required"`) | derived from `@title` and the field's validator children into `label` / `rules`; the hand copy is a second source of truth |
 | a member of a generated enum typed as a hand string where the file already imports its constant (`status: "error"` beside `CouncilStatusEnum.enum.complete`), in a string-typed position, raw SQL, a JSON payload or an event name | **signature 13.** Value-first: grep the non-generated tree for each enum's `@values`. Check the declared type at the site first: a position narrowed by the generated `export type <Entity><Field>` union is resolved and exempt; a `Record<string, unknown>`, a `string` parameter or a `sql` fragment is compared and scores |
 | a status-like column written with `.set({ status })` and no condition on the current value, or a `sql` `UPDATE ... SET status` | **axis G3.** Guard it through Drizzle / Kysely: `.where(and(eq(t.id, id), eq(t.status, <from>)))` with the generated constant, and check the affected-row count. Never raw SQL |
-| **NOT a finding — the rule's consequences, not a list:** anything RESOLVED (a typed handle, a typed property access, a typed filter key, an enum member narrowed by the generated `export type <Entity><Field>` union — measured: 332 such literals on one estate, 0 real) and anything the metadata does not OWN (a page route or link, `<Route path="/programs">` / `<a href="/programs">` — 11 apparent `$path` hits on another estate, 0 real; the deployment prefix above) | rewriting a resolved reference to a string lookup is a regression; converting a page route couples the site's URL structure to the API's. Emitted `options: [...] as const` populates a dropdown, not replaces checked literals. A shape that is neither resolved nor unowned and has a constant → score it, whatever it is |
+| **NOT a finding — the rule's consequences, not a list:** anything RESOLVED (a typed handle, a typed property access, a typed filter key, an enum member narrowed by the generated `export type <Entity><Field>` union) and anything the metadata does not OWN (a page route or link, `<Route path="/programs">` / `<a href="/programs">`; the deployment prefix above) | rewriting a resolved reference to a string lookup is a regression; converting a page route couples the site's URL structure to the API's. Emitted `options: [...] as const` populates a dropdown, not replaces checked literals. A shape that is neither resolved nor unowned and has a constant → score it, whatever it is |
 
 ---
 
@@ -198,7 +208,7 @@ npm list @metaobjectsdev/cli @metaobjectsdev/codegen-ts @metaobjectsdev/metadata
 ```
 
 All `@metaobjectsdev/*` packages publish in lockstep. A mixed resolved version
-(e.g. `codegen-ts@0.12.0` alongside `metadata@0.11.9`) is an intra-port skew
+(e.g. `codegen-ts@1.3.1` alongside `metadata@1.3.0`) is an intra-port skew
 finding. A runtime package (`@metaobjectsdev/runtime-ts`) in `devDependencies`
 rather than `dependencies` is also a finding — it ships to the deployed app.
 This intra-port skew is npm-vs-npm; **cross-language** skew (a stale npm line next to
@@ -209,10 +219,15 @@ via `metamodelVersion` (see the Phase 0 cross-language consistency item).
 
 ## Calibration gaps (do NOT flag these)
 
-TypeScript is the reference implementation — it ships the full feature set:
+What TypeScript does not generate or run, derived from each port's real generator list. None
+of it is an adopter defect: do NOT flag its absence.
 
-- Filter-operator codegen: **complete** — the core `?filter[field][op]` grammar (all 9 operators `eq/ne/gt/gte/lt/lte/in/like/isNull`, `<Entity>FilterAllowlist`) generates in every port; the richer list surface (`?search=`, `filter[or][N]` / `filter[and][N]` combinators, leading-wildcard gating; ADR-0068) passes in TypeScript and C#; each other port is pending until its 1.3.0 REST-standard work lands.
-- Output-parser codegen: **complete** (`outputParser()` generator; `parse*`/`safeParse*`/`extract*` emitted as `<Name>.response.ts` per **responding `template.prompt`** — one carrying `@responseRef`; ADR-0052).
-- ObjectManager: **complete** (`@metaobjectsdev/runtime-ts`; `kyselyDriver` / `inMemoryDriver`).
-- Schema migrate / `meta verify --db`: **complete** (the Node CLI hosts the reference migration helper, one option for every port).
-- D1 dialect: **TS-only by design** — `migrate.dialect: "d1"` (and `meta migrate --dialect d1`) targets Cloudflare D1 via the Wrangler CLI layout; codegen's `dialect` in `metaobjects.config.ts` is `"sqlite"` for D1 and `"d1"` there is refused. Do NOT recommend porting D1 support to other languages.
+- **Document-store and search-index sources** (no port has it). No generator writes from these sources yet; a hand-written adapter is expected.
+- **Eventing and batch APIs** (no port has it). They load and verify; nothing is generated from them yet.
+- **Systems, apps, resources, roles and grants** (no port has it). The vocabulary loads and verifies; the core generates no code from it.
+
+Also specific to this port:
+
+- D1: codegen's `dialect` in `metaobjects.config.ts` is `"sqlite"` for Cloudflare D1, and `"d1"`
+  there is refused; `migrate.dialect: "d1"` (and `meta migrate --dialect d1`) targets D1 through the
+  Wrangler CLI layout.

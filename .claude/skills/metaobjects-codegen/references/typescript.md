@@ -11,6 +11,7 @@ packages. Codegen runs through the Node `meta` CLI (`@metaobjectsdev/cli`, binar
 - The generators
 - The JSON the routes write
 - Run
+- Call timers
 - Multiple output targets
 - Field subtype → column mapping
 
@@ -92,7 +93,7 @@ import { tanstackQuery, tanstackGrid } from "@metaobjectsdev/codegen-ts-tanstack
 
 export default defineConfig({
   outDir: "src/generated",
-  dialect: "postgres",                 // "postgres" | "sqlite" | "d1" | "mysql" (mysql: codegen + runtime; migrate does not own it)
+  dialect: "postgres",                 // "postgres" | "sqlite" | "mysql" (D1 is "sqlite" here; mysql: migrate does not own it)
   // orm: "prisma",                    // keep Prisma: contract-only targets + prismaSchemaFile(); see `typescript-prisma.md`
   extStyle: "js",                      // "js" (default) for Node ESM / plain tsc; "none" for a bundler-resolution toolchain — see `owning-generators.md` "Your framework isn't the default"
   apiPrefix: "/api",                   // where the generated routes mount; the web client sets `baseUrl` on its fetcher provider
@@ -179,7 +180,11 @@ you write its assertion (the three-way merge keeps it), a `planned` or `retired`
 skipped stub. Options: `filter` (a predicate over `subType`, `level`, `status`, `path`,
 `package`, `implementedByTypes` that REPLACES the default of functional L4/L5), `grain`
 (`"concern"`, the default, or `"member"`; anything else is refused), `warnUncovered`,
-`renderers` / `resolveRenderer`. `meta eject requirement-tests` copies the generator and
+`renderers` / `resolveRenderer`, and `framework` (`"bun"`, `"vitest"` or `"jest"`; absent, it
+is read from `package.json`: vitest, else jest, else bun). The stubs land in
+`<outDir>/requirements/`, so the test runner's include pattern must cover that folder, or
+point `target` at a directory it reads; a stub the runner never collects proves nothing.
+`meta eject requirement-tests` copies the generator and
 its default stub renderer into `codegen/generators/requirement-tests.ts`; the requirement
 walk, each test's identity and the claim digest are engine and stay in the package. The requirement
 checks in `meta verify` are core and are not ejectable.
@@ -192,11 +197,14 @@ reports a file count for your own model; a table in a document cannot do either.
 |---|---|
 | `entityFile()` | `<Entity>.ts` — Drizzle table + FK `.references()` + `relations()` + inferred types + Zod insert/update schemas + `<Entity>FilterAllowlist` / `<Entity>SortAllowlist`. A TPH `@discriminator` base folds every subtype's columns into ONE Drizzle table (subtype-only columns nullable, no default — single-table inheritance) and emits a discriminated-union type + per-subtype Zod schemas + a `parse<Base>` dispatcher; subtype entities emit no table of their own. |
 | `queriesFile()` | `<Entity>.queries.ts` — typed CRUD (`findPostById`, `listPosts`, `createPost`, `updatePost`, `deletePostById`) |
+| `nodeSqliteQueriesFile()` | `<Entity>.sqlite.ts` — preview: query functions under `queriesFile()`'s names, as plain SQL over a `node:sqlite` `DatabaseSync` you pass in; every list of rows that have a primary key (reverse FK finders included) ends its `ORDER BY` with that key, even with no sort (a report, keyless projection or keyless entity has no such key, so pass a sort that names every row before you page through it); lists and reverse FK finders support `onBadRow` skipping, lists filter, sort and cap the page with a companion `count<Plural>`. Passing `{ allFields: true }` opens server-side lists and counts to every non-secret stored column with no limit ceiling without changing web API routes. Each `identity.secondary` without `@where`/`@expr` and each `@unique: true` field gives a `find<Entity>By<Key>` and (on writable non-append-only entities) an `upsert<Entity>By<Key>`, and generated-key entities get an `import<Entity>` that keeps a given id while normal `create<Entity>` keeps refusing it. Plus one shared `node-sqlite-support.ts`; no package imported at run time. Needs `dialect: "sqlite"`. Opt-in |
+| `schemaModuleFile()` | `schema-module.ts` (one-shot, not per-entity) — preview: `SCHEMA_SQL`, `SCHEMA_TABLES`, `SCHEMA_VIEWS`: the DDL `meta schema --dialect sqlite` prints, for a package that creates its own empty database. Needs `dialect: "sqlite"`. Opt-in |
 | `routesFile()` | `<Entity>.routes.ts` — Fastify CRUD routes on the cross-port REST contract. `routesFileHono()` is the Hono/Workers variant. A TPH `@discriminator` base mounts polymorphic `GET /<base>(+/:id)` plus a per-subtype CRUD set at `<basePath>/<discriminatorValue lowercased>` — create omits the discriminator (the URL names the subtype; the runtime injects it); get/update/delete scoped to the subtype (cross-subtype → 404); discriminator immutable via the runtime `discriminator` option. |
 | `barrel()` | `index.ts` re-exporting each `<Entity>.ts` (one-shot, not per-entity) |
-| `promptRender()` | `render<Name>()` per `template.prompt` |
-| `outputParser()` | `<Name>.response.ts` (`parse*` / `safeParse*`) per **responding `template.prompt`** — one carrying `@responseRef` (ADR-0052: this tier is INBOUND; `template.output` is outbound only and emits nothing here). Siblings: `outputPrompt()` → `<Name>.responseFormat.ts` (the FR-010 output-format fragment, presentation via `@promptStyle`), `extractor()` → `<Name>.extractor.ts` (the tolerant `extract` mapper). |
-| `callableFile()` | `<Entity>.callable.ts` — an FR-015 `call<Entity>` wrapper for a `source.rdb` `@kind: storedProc`/`tableFunction` (args from the `@parameterRef` value object, in declaration order) |
+| `plainContracts()` | `<Name>.plain.ts` — an interface and a `parse<Name>()` validator per shape (row, create, patch, value, union), importing no package: for a library or script that may not ship `zod`. Same rules as the Zod schemas; every problem is listed with its path. A value object's absent members follow `wire.nullMembers`. `meta init --with-plain-contracts` scaffolds it. Preview, opt-in |
+| `promptRender()` | `render<Name>()` per `template.prompt`, and `<Name>Settings` (`model`, `maxTokens`) when it declares `@model` or `@maxTokens` |
+| `outputParser()` | `<Name>.response.ts` (`parse*` / `safeParse*`) per **responding `template.prompt`** — one carrying `@responseRef` (ADR-0052: this tier is INBOUND; `template.output` is outbound only and emits nothing here). Siblings: `outputPrompt()` → `<Name>.responseFormat.ts` (the output-format fragment, presentation via `@promptStyle`), `extractor()` → `<Name>.extractor.ts` (the tolerant `extract` mapper). |
+| `callableFile()` | `<Entity>.callable.ts` — a `call<Entity>` wrapper for a `source.rdb` `@kind: storedProc`/`tableFunction` (args from the `@parameterRef` value object, in declaration order) |
 | `namesFile()` | `<Entity>.names.ts` — `export const <Entity>Names`, mirroring the object's metadata tree. Every node carries its own `type`/`subType`/`name`; `name` is the OBJECT's name, and a physical name sits under the key naming what it is: `sources.<role>.{table,view,materializedView,proc,function}` (`<role>` is `primary` or `replica`, so a write-through entity's read view has a slot), plus `sources.<role>.{kind,schema}`, `fields.<field>.{name,column}` (a derived `origin.*` field of an entity read from its table has no `fields` entry, since it is no column of that table; a projection's or write-through entity's derived field is a column of its view and keeps one), and `identities.<name>` / `indexes.<name>` carrying `.index` (the database index name) for `identity.secondary` and `index.lookup`. No `readOnly` — it was derived from `kind`, never declared. Emitted for every object with a declared or inherited primary source, PLUS a fragment for any abstract base such an object extends (columns only, `sources: {}` — it has no table and must never acquire one). An artifact whose object extends another spreads the parent's collections rather than restating them, and a TPH subtype spreads `...AuthNames.sources` too, since it shares its base's table. With this generator in the run, **no generated TypeScript spells a physical name at all** — table, view, proc, column, schema and index name all travel as references; drop it from the suite and they fall back to literals. |
 
 **Projections (read-only views).** For an `object.projection` (a read-only `source.rdb`
@@ -233,7 +241,7 @@ report hook until you resync it (`meta eject`). On SQLite a decimal field of a r
 mount. A report with no view source, or an abstract one, generates nothing. The route and
 contract: `references/reporting.md` in the `metaobjects-authoring` skill.
 
-**Contract emitters (`jsonSchemaFile()`, `openApiFile()`), from 1.2.1.** Reference helpers that
+**Contract emitters (`jsonSchemaFile()`, `openApiFile()`), since 1.3.0.** Reference helpers that
 write the REST contract as standard documents. `contract-schema` writes JSON Schema 2020-12 for each
 object's read, create and update shapes (`profile: "strict"` for a structured-output subset), and
 `openapi` writes one OpenAPI 3.1 document. Opt-in: import them from
@@ -262,20 +270,20 @@ wiring and the `cube` lane that checks it against a real Cube are in
 
 The `CREATE VIEW` DDL is generated by `meta migrate`
 from the projection's `origin.*` children — `origin.passthrough` (a forwarded column),
-`origin.aggregate` (`@agg` `count`/`sum`/`avg`/`min`/`max`, plus the #195 `any`/`all`
+`origin.aggregate` (`@agg` `count`/`sum`/`avg`/`min`/`max`, plus the `any`/`all`
 predicate quantifiers over a `@filter` and `collect` array-rollup with optional
 `@distinct`/`@orderBy`; any aggregate row-scoped with `@filter`),
 `origin.computed` (a row-level `@expr`), `origin.first` (one related row's
 column along `@via`/`@of`/`@orderBy`). An object-level `@filter` on the projection scopes
-the whole view's rows (#207 — lowers to the outer `WHERE`, the metadata-managed
+the whole view's rows (it lowers to the outer `WHERE`, the metadata-managed
 soft-delete/status view). **Never hand-write the view SQL** for a shape origins can
 express (an unmodeled view is unmanaged and drifts silently); for a genuinely irreducible
 body (recursive CTE, window function, set op), carry it in the `source.rdb` **`@sql`**
-escape (#208) so the tool still owns it, or mark a Flyway-owned object `@unmanaged: true`.
+escape so the tool still owns it, or mark a Flyway-owned object `@unmanaged: true`.
 
 **Entity read-view (write-through).** An `object.entity` that keeps its writable `table`
 primary source and adds a `@role: replica` `@kind: view` source is a write-through
-read-view (#214): `entityFile()` routes generated **reads** through the replica `pgView`
+read-view: `entityFile()` routes generated **reads** through the replica `pgView`
 (the read Zod carries the derived `origin.*` fields via `z.infer`), while `queriesFile()`
 writes target the table with derived fields excluded from the insert/update codecs; a
 create/update re-reads the row via the view by primary key (read-your-writes). The replica
@@ -307,9 +315,8 @@ discriminator. At runtime, `@metaobjectsdev/runtime-ts`'s ObjectManager enforces
 subtype contract: it injects the discriminator on create, scopes every
 read/update/delete to the subtype (a foreign-subtype row is invisible), and treats
 the discriminator as immutable — mirroring the generated per-subtype route's
-cross-subtype 404. Conformance-gated by `fixtures/api-contract-conformance/tph`
-(HTTP wire shape) and `fixtures/persistence-conformance/tph-*` (single-table
-runtime semantics).
+cross-subtype 404. The cross-port conformance tests gate both the HTTP wire shape and the
+single-table runtime semantics.
 
 ## Run
 
@@ -323,8 +330,10 @@ Generated files carry an `@generated by @metaobjectsdev/codegen-ts` header. It i
 **informational** — the write decision never reads it. `.metaobjects/.gen-state/`
 decides: the snapshot body if this machine has one (three-way merge), otherwise the
 committed `.hashes/` (byte-for-byte what it wrote ⇒ overwrite; anything else ⇒
-refused, path named, exit 1). So the merge is machine-local: a file you edited and
-pushed is REFUSED on a fresh clone or in CI, not merged. Recovery is in
+refused, path named, exit 1). On a fresh clone or in CI, an edited file is merged when
+`meta gen` can rebuild the last output from the metadata at HEAD: the generators and
+config must match HEAD, and the result must match the committed hash. Otherwise it is
+REFUSED, so commit metadata and generated output together. Recovery is in
 `docs/features/own-your-codegen.md`.
 
 A project with NO manifest at all (it predates the manifest being committed) is a
@@ -344,6 +353,32 @@ barrel (built from the model, not a directory listing) does **not** re-export it
 **Output format:** `meta gen` (and the CLI generally) is TTY-aware — human-readable
 text on a terminal, TOON on a pipe or agent. Override with `--format toon|json|text`.
 TOON is the structured default for agents; `--format json` is also available.
+
+## Call timers
+
+Adding `"timers": { "generate": true }` to `.metaobjects/config.json` emits timers into
+generated Fastify and Hono routes (`routesFile()`, `routesFileHono()`), declared services
+(`serviceFile()`), Drizzle queries (`queriesFile()`), and the generated IAM policy
+(`iamPolicyFile()`). Manual timing works with or without that setting:
+
+```ts
+import { timed } from "@metaobjectsdev/runtime-ts"; // or "@metaobjectsdev/runtime-ts/timers"
+
+const quote = await timed("acme::shipping::Shipment", "priceCheck", () => priceOrder(order));
+```
+
+To read timings over HTTP, add `"libraries": ["timers"]` to `.metaobjects/config.json` and
+mount the answering address (passing the env var name that holds the secret key):
+
+```ts
+import { mountTimersRoute } from "@metaobjectsdev/runtime-ts/fastify";
+// Hono: import { mountTimersRouteHono } from "@metaobjectsdev/runtime-ts/hono";
+
+mountTimersRoute({ fastify: app, keyEnv: "TIMERS_KEY", prefix: "/api" });
+// Hono: mountTimersRouteHono({ app, keyEnv: "TIMERS_KEY", prefix: "/api" });
+```
+
+See `references/call-timers.md` for when to wrap by hand, naming rules, nesting, and failures.
 
 ## Multiple output targets
 

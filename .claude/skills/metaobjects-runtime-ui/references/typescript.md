@@ -9,10 +9,11 @@ helpers the generated routes lean on (`parseFilterParams`) and a metadata-driven
 - Drivers
 - Physical names: the column object first, `<Entity>Names` where there is none
 - Getting the name INTO a query is a per-driver question
+- Enum members and guarded status writes
 - Return-type contract
 - Serving the REST contract
-- Granular routes — mount some, hand-write the rest (don't read `node_modules`)
-- Generated routes are unauthenticated — guard them or don't mount them
+- Granular routes — narrow stock CRUD with `expose` (don't read `node_modules`)
+- Guarding generated routes and declaring access rules
 
 ## Two ways to persist
 
@@ -83,8 +84,8 @@ The generated query helpers and `ObjectManager` never make you spell a table or 
 Where you drop below them, bind to the Drizzle column object (`programs.createdAt` —
 checked against the schema at compile time), never a string. What Drizzle does not
 reach — a `sql` template fragment, a string-keyed Kysely identifier, a migration script,
-a log line — takes the generated `<Entity>.names.ts` (`namesFile()` is in the `meta init`
-scaffold):
+a log line — takes the generated `<Entity>.names.ts` (opt-in: list `namesFile()` in
+`generators`):
 
 ```ts
 import { sql } from "drizzle-orm";
@@ -167,6 +168,36 @@ const P = {
 };
 ```
 
+## Enum members and guarded status writes
+
+`entityFile()` exports each enum as `<Entity><Field>Enum`. Use its members, never the string. A
+declared transition goes through the generated service; where there is none, the write names the
+state it moves from:
+
+```ts
+import { and, eq } from "drizzle-orm";
+import { orders, OrderStatusEnum } from "./generated/Order";
+
+const moved = await db.update(orders)
+  .set({ status: OrderStatusEnum.enum.PAID })
+  .where(and(eq(orders.id, id), eq(orders.status, OrderStatusEnum.enum.PENDING)))
+  .returning();
+if (moved.length === 0) { /* it was not PENDING: refuse or skip, never ignore */ }
+```
+
+On the `ObjectManager`, `guardedUpdate` is the same write. It returns the row, or `null` when the
+row was not in a `from` state, and throws for a state the enum does not declare:
+
+```ts
+const row = await om.guardedUpdate("Order", id, {
+  field: "status", from: [OrderStatusEnum.enum.PENDING], to: OrderStatusEnum.enum.PAID,
+});
+```
+
+The generated `update<Entity>(db, id, patch)` and `om.update` are by primary key, so they are not
+guards. An enum marked `@provided` exports its type only; take the members from the module that
+provides it.
+
 ## Return-type contract
 
 The runtime returns **native in-process types**, never wire strings — temporal
@@ -197,12 +228,11 @@ to validate `?filter[..][..]=..&sort=..&limit=&offset=` against the generated
 `<Entity>FilterAllowlist` / `<Entity>SortAllowlist`, returning HTTP 400 on an
 unknown field or disallowed operator.
 
-### Granular routes — mount some, hand-write the rest (don't read `node_modules`)
+### Granular routes — narrow stock CRUD with `expose` (don't read `node_modules`)
 
-When the API doesn't match generated CRUD, you don't have to choose all-generated
-or all-hand-written, and you never need to reverse-engineer the runtime package.
-`@metaobjectsdev/runtime-ts/drizzle-fastify` exports the mount helpers the generated
-routes are built from — call them directly:
+When the API does not need every stock CRUD verb, you never need to reverse-engineer the
+runtime package. `@metaobjectsdev/runtime-ts/drizzle-fastify` exports the mount helpers the
+generated routes are built from — call them directly when composing mounts:
 
 ```ts
 import {
@@ -223,22 +253,51 @@ mountGetRoute({ ...opts });                            // a single verb
 plus `expose?` (limit verbs), `routeOptions?` (Fastify hooks — e.g.
 `{ preHandler: requireAuthHook }` for auth), and `updateMethod?` (`"patch"` or
 `"put"` restricts update to that one verb; absent mounts both, as the cross-port
-contract requires). So **mount the standard verbs with these helpers and hand-write only the
-custom routes** (HTML pages, nested resources, computed fields) — calling the
-generated query helpers, and a projection's generated query for derived/aggregate
-data. Generate the data layer; hand-write only what's genuinely custom.
+contract requires). For custom API actions, reads or computed views, declare an
+`operation.command` or `operation.query` (served by `service` + `service-routes` /
+`service-routes-hono`) or an `object.projection` — calling the generated query helpers
+inside the operation body. A handler that is not an API (an HTML page, SSE) may be
+hand-written, and asks the same policy.
 
-Narrowing at the GENERATOR is the same axis without hand-written mounts:
+Narrowing at the GENERATOR is the same axis without manual mounts:
 `routesFile({ expose: ["list", "get"] })` (`routesFileHono` likewise) — per-entity via
 a function, `undefined` meaning all five. A `filter` cannot express it: filter decides
 whether the file emits at all.
 
-### Generated routes are unauthenticated — guard them or don't mount them
+### Guarding generated routes and declaring access rules
 
-Stock CRUD mounts five open endpoints. Nothing in the metamodel says otherwise, and
-nothing should: authentication is not derivable from a model, and there is no `@auth`
-attribute to reach for. Guard them with the framework's own composition — no MetaObjects
-feature involved, and no edit to the generated file:
+New projects start with `"api": { "guard": "required" }` in `.metaobjects/config.json`
+(`meta init` writes it; `meta verify` emits `WARN_ROUTES_UNGUARDED` when a routes or
+service-routes generator is wired without it). Under `api.guard: required`:
+
+- **Every generated CRUD verb asks your policy** for `<package>.<Entity>.<verb>` (`list`,
+  `get`, `create`, `update` for both `PATCH` and `PUT`, `delete`), passing only the
+  permission name and the actor (never a row). M:N traversals ask the target entity's
+  `list`; projections and reports ask their own `list`/`get` while write verbs stay `405`
+  before any permission check; TPH subtypes ask under their concrete entity name.
+- **No actor answers `401 {"error": "unauthenticated"}`**, and a refused actor answers
+  `403 {"error": "forbidden"}`, across derived CRUD, transition commands and declared
+  operations (`@public` operations skip the policy).
+- **The mount requires `policy` and `getActor` at compile time.** Leaving either out fails
+  to type-check:
+
+```ts
+// Flat Fastify routes (`routesFile`)
+await app.register(recipeRoutes, { policy, getActor });
+
+// Flat Hono routes (`routesFileHono`)
+registerRecipeRoutes(app, { db, policy, getActor });
+
+// Service layer (`serviceFile` + `serviceRoutesFile` / `serviceRoutesHonoFile`)
+const service = createRecipesService({ db, policy });
+await app.register(recipesServiceRoutes, { service, getActor });
+```
+
+Each generated route file exports `<Entity>Permission` (and each service index exports
+`<Pkg>Permission`) listing every permission string its routes ask about.
+
+When `api.guard` is `"open"` or absent, stock CRUD mounts five open endpoints. Guard the
+mount with the framework's own hook — no edit to the generated file is needed:
 
 ```ts
 // Fastify — hooks are encapsulated per plugin scope and inherited by child scopes, so
@@ -255,10 +314,28 @@ app.use(`${Recipe.$path}/*`, requireAuth);
 registerRecipeRoutes(app, { db });
 ```
 
-**Judge each entity before mounting it.** A hook answers "is this caller
-authenticated"; it cannot answer "may this caller see THIS row". For an entity holding
-credentials or user-owned rows — password hashes, per-user secrets, anything a list
-endpoint would hand to the wrong person — stock CRUD is not safe at any verb, and the
-right move is to hand-write those verbs and narrow the generated file with `expose`
-rather than mounting them and layering checks. Generated `create` that skips password
-hashing is the same class of defect as a generated `list` that returns every hash.
+**For any rule beyond "is the caller signed in", declare it.** A named action or read is
+an `operation.command` or `operation.query` under an `api.operational` with `@permission`,
+served by `service` and `service-routes` (or `service-routes-hono`). The generated shell
+validates the input, calls your `Policy.allows` for `@permission` (answering 403 on
+refusal), and then runs your body. Never type a permission check into a handler.
+
+**For owner-scoped rows**, mount no derived CRUD for the entity. `expose` does not help:
+`list` and `get` are the verbs that return other users' rows. The shape that works today:
+
+- Declare an `operation.query` or `operation.command` with `@permission`, and give its
+  `@outputRef` an `object.value` (`NoteItem`), not the entity.
+- Filter the entity out of BOTH service generators: `serviceFile({ filter: (o) => o.name !== "Note" })`
+  and `serviceRoutesFile` (or `serviceRoutesFileHono`) with the same `filter`. Give `routesFile` /
+  `routesFileHono` that `filter` too if listed. Mounting both route sets for one entity fails
+  with `FST_ERR_DUPLICATED_ROUTE`.
+- Leave `@objectRef` unset, and do not let an input field `extends` `Note.id`. Either one, like
+  an entity `@outputRef`, ties the operation to `Note`, and the filter then drops it.
+- The body reads `ctx.actor` to filter or enforce ownership, and selects only the value
+  object's fields, because the transport sends what the body returns.
+
+Derived CRUD checks the coarse `<package>.<Entity>.<verb>` permission under
+`api.guard: required` (not row ownership), so the filter is what keeps the owned rows
+unreachable. Credential fields marked `@secret` are already excluded
+from generated reads and writes. A non-API response (an HTML page, SSE) may be hand-written,
+and asks the same policy.

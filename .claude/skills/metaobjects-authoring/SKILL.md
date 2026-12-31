@@ -1,6 +1,6 @@
 ---
 name: metaobjects-authoring
-description: Use when authoring or modifying MetaObjects metadata — fields, entities, relationships, sources, enums, abstracts/inheritance — in YAML or canonical JSON; includes designing, registering or changing custom vocabulary (your own types, subtypes or attributes via a provider), and putting a domain, a config file or infrastructure into the metadata.
+description: Use when authoring or modifying MetaObjects metadata — fields, entities, relationships, sources, enums, abstracts/inheritance — in YAML or canonical JSON; includes designing, registering or changing custom vocabulary (your own types, subtypes or attributes via a provider), and putting a domain, a config file or infrastructure into the metadata; also when a field repeats one another object already declares, or when declaring the shape of a prompt payload, a model reply or a public response.
 ---
 
 # Authoring MetaObjects metadata
@@ -11,25 +11,29 @@ emits code in each language from it, and the drift gates check everything agains
 ## Essentials
 
 - **Declare it; do not hand-write it.** Persistence, data access, validation, APIs and UI
-  scaffolding are derived from metadata. When you reach for a hand-written query, route,
-  validator, relationship or aggregate, that is usually metadata nobody has declared yet:
-  look for the construct first (`meta types <term>`). Declare it when the cost test favours
-  it: smaller declared than hand-written, more than one instance, or drift protection a
-  hand-write cannot give. A one-off with none of these can stay hand-written.
+  scaffolding are derived from metadata. A hand-written query, route, validator, relationship
+  or aggregate is usually metadata nobody has declared yet: look for the construct first
+  (`meta types <term>`); a status lifecycle or a named action is a business rule
+  (`references/business-rules.md`). Declare it when the cost test favours it: smaller declared
+  than hand-written, more than one instance, or drift protection a hand-write cannot give.
+  A one-off with none of these can stay hand-written.
 - **Adoption reverses the direction.** When working code or a populated schema already
   exists, it is the specification and the metadata reproduces it: its names, types and
   nullability. Read `references/adopting-existing-code.md` before modeling anything.
-- **Every node is `{ "<type>.<subType>": { <body> } }`.** Reserved keys (`name`, `isArray`,
-  `children`, …) are bare; every attribute is `@`-prefixed in JSON and bare in YAML.
-- **Never invent a subtype or attribute.** The loader is strict, so an unregistered name
-  fails the load. `meta types` says what exists; vocabulary of your own is a provider class,
+- **Every node is `{ "<type>.<subType>": { <body> } }`**, with no separate `subType` key.
+  Reserved keys (`name`, `isArray`, `children`, …) are bare; every attribute is `@`-prefixed
+  in JSON and bare in YAML.
+- **Never invent a subtype or attribute.** An unregistered type or subtype fails the load;
+  an undeclared attribute fails `meta verify`, which loads strict, though `meta gen` does not. `meta types` says what exists; vocabulary of your own is a provider class,
   shaped by `references/semantic-modelling.md` (what a thing is, never a product or a step).
 - **Choose a field's shape by what the value is, not how it is stored**: a UUID is
   `field.uuid`, money is `field.currency`, a list is `isArray: true`, and a JSON column takes
-  the type its writer already declares. The canonical-form table below covers the common
-  cases.
+  the type its writer already declares. The canonical-form table below covers common cases.
 - **A relationship's subtype sets the default delete action, and the FK-owning (child) side
   governs.** Modeling every link as `composition` arms cascades nobody asked for.
+- **Records that may only be added take `@appendOnly: true`** on `object.entity` (inherited via
+  `extends`): generated code has no update, delete or transition (HTTP answers `405`), runtime
+  `ObjectManager`s refuse them, and database rights leave out `UPDATE`, `DELETE`, `TRUNCATE`.
 - **In YAML, quote any scalar that looks like a boolean, number, date or null.**
 
 Metadata lives in files under the project's metadata directory (`metaobjects/` unless the
@@ -49,7 +53,7 @@ This file covers what almost every model needs. The topics below live in
 | `references/adopting-existing-models.md` | moving existing Zod, Drizzle or Pydantic models into the model: the step-by-step recipe, and how to prove the generated types match before the switch |
 | `references/choosing-a-shape.md` | no row of "Canonical form for common field needs" fits; you need the full UUID / timestamp / URI / `@autoSet` rule; or you are registering your own vocabulary |
 | `references/semantic-modelling.md` | **open first** when adding or changing custom vocabulary (a type, subtype, attribute or provider), or asked to put a config file, a script or infrastructure "in the metadata" |
-| `references/json-columns.md` | a JSON column beyond the ladder below: coverage per port, `field.map` at runtime, version caveats, bag → native array |
+| `references/json-columns.md` | a JSON column beyond the ladder below: coverage per port, `field.map` at runtime, bag → native array |
 | `references/identities-and-indexes.md` | declaring a primary, secondary or reference identity, an FK, or a non-unique `index.lookup` |
 | `references/sources.md` | the `source.rdb` shape and `@kind`; a store MetaObjects does not manage; a derived or computed column (reach for an entity read-view first) |
 | `references/abstracts-and-overlay.md` | a shared `abstract` base, `extends`, or a layered `overlay` file |
@@ -88,25 +92,11 @@ When you are about to hand-write something data-shaped, find the model for it:
 5. **Hand-write only what no construct can express**, wired to the generated types: business
    algorithms, external integrations, bespoke interactions. CRUD, validation, finders,
    relationships and derived or aggregate data are not in that group, unless the cost test
-   below says a one-off can stay hand-written.
-
-If the metadata could describe it, declare it when the cost test favours it: the shape
-is smaller declared than hand-written, it will have more than one instance, or declaring it
-buys drift protection a hand-write cannot. A one-off with none of these can stay hand-written
-(`references/model-first-rationale.md`).
-
-## Adopting onto an existing codebase: metadata follows the code
-
-Model-first is the greenfield default. When working code or a populated schema already exists
-for what you are modeling, that code is the specification and the metadata's first job is to
-reproduce it: its native types, column and table names, nullability, and the types its JSON
-writers already declare. Tune the generator to match the code before you change the code.
-`references/adopting-existing-code.md` has the rules; read it before modeling.
+   in Essentials says a one-off can stay hand-written (`references/model-first-rationale.md`).
 
 ## The fused-key encoding
 
-Every node is `{ "<type>.<subType>": { <body> } }`. The wrapper key fuses type and
-subtype; there is no separate `subType` body key.
+Single nodes in canonical JSON:
 
 ```json
 { "object.entity": { "name": "User" } }
@@ -157,8 +147,7 @@ metadata:
 
 ## Reserved structural keys vs. attributes
 
-There is one closed set of **reserved structural keys**. Everything else is an
-attribute.
+There is one closed set of **reserved structural keys**. Everything else is an attribute.
 
 ```
 name   package   extends   abstract   overlay   isArray   children   value
@@ -166,8 +155,7 @@ name   package   extends   abstract   overlay   isArray   children   value
 
 - In **canonical JSON**: reserved keys are bare (`"name"`, `"extends"`); every
   other key is `@`-prefixed (`"@required"`, `"@maxLength"`, `"@table"`).
-- In **YAML**: reserved keys are bare AND attributes are bare too — the desugar
-  re-adds the `@` when lowering.
+- In **YAML**: reserved keys and attributes are both bare; the desugar re-adds the `@`.
 - `@`-prefixing a reserved word (e.g. `"@isArray": true`) is invalid and fails the
   load with `ERR_RESERVED_ATTR`. Use the bare `isArray: true` (YAML) or the `[]`
   key-suffix sugar (`field.long[]: weekIds`).
@@ -200,7 +188,8 @@ declaration.
 | `field.map` | dynamic keys over a TYPED value | one jsonb column; string keys; exactly one of `@valueType` (scalar) / `@objectRef` (value object); `isArray` does not apply. The typed form of "a dict column" — NOT the open bag (see "A JSON column") |
 
 Common field attributes: `@required`, `@maxLength`, `@column` (physical column
-name), `@default`, `@filterable`, `@sortable`. On temporal fields
+name), `@default` (a plain value, never SQL) or `@dbDefault` (a SQL expression the database works
+out, such as `now()`; never both), `@filterable`, `@sortable`. On temporal fields
 (`field.date`/`field.time`/`field.timestamp`) `@autoSet` stamps the value
 automatically (`references/choosing-a-shape.md`).
 
@@ -212,6 +201,7 @@ accepted, and read models never enforce it, so reading an existing row containin
 not throw. To say "must be provided, but may be empty", author a `validator.length` with
 `@min: 0`: an authored `@min` always wins over the implicit non-empty floor. Dropping
 `@required` is not the way to say it, because that makes the field optional.
+On an array field `@required` is presence only.
 
 ```jsonc
 // must be provided; empty string allowed
@@ -219,8 +209,6 @@ not throw. To say "must be provided, but may be empty", author a `validator.leng
   { "validator.length": { "name": "noteLen", "@min": 0 } }
 ]}}
 ```
-
-Arrays are unaffected: `@required` on an array field is presence only.
 
 ### Canonical form for common field needs
 
@@ -268,7 +256,10 @@ unique members, each matching `^[A-Za-z_][A-Za-z0-9_]*$`. Missing `@values` →
     "@values": ["DRAFT", "PUBLISHED", "ARCHIVED"] } }
 ```
 
-Reuse a constraint set across entities with an abstract `field.enum` + `extends`.
+Each port generates the members as a constant, and application code uses that constant, never
+the literal (the `metaobjects-runtime-ui` skill lists each port's form). Declare an enum used by
+more than one field, or written or compared in Python code, once as a package-level abstract
+`field.enum` and reach it with `extends`: on Python only a shared enum generates a class.
 
 ### Embedded value objects — `field.object` + `@storage`
 
@@ -320,18 +311,12 @@ third-party or LLM response stored verbatim, a column whose shape genuinely diff
 `participantEmails`) is a list nobody declared. A writer typed `dict[str, Preference]` whose
 `Preference` is already an `object.value` in the same repo is one line from the typed rung.
 
-```json
-{ "field.string": { "name": "relatedMemoryIds", "isArray": true } }                                // writer: list[str]
-{ "field.double": { "name": "vectorScores", "isArray": true } }                                    // writer: list[float]
-{ "field.object": { "name": "profile", "@objectRef": "InstructorProfile", "@storage": "jsonb" } }  // writer: a dataclass
-{ "field.map":    { "name": "preferences", "@objectRef": "Preference" } }                          // writer: dict[str, Preference]
-{ "field.map":    { "name": "sitePages", "@valueType": "string" } }                                // writer: Record<string, string>
-{ "field.string": { "name": "rawResponse", "@dbColumnType": "jsonb" } }                            // writer: dict[str, Any], nothing pinned
-```
-
-The objections that are not reasons to take the bag, per-port coverage, `field.map` at
-runtime, version caveats, and migrating a bag to a native array are in
-`references/json-columns.md`.
+A worked line per rung, the objections that are not reasons to take the bag, per-port
+coverage, `field.map` at runtime, and migrating a bag to a native array are
+in `references/json-columns.md`. If your codebase or a library already owns the value-object
+class, keep its fields in the `object.value` and mark it `@provided: true` (ADR-0026): no class
+is generated, validation and storage stay driven by the model, and your port's generator config
+maps the declaring metadata package to your outside type.
 
 ## YAML sigil-free authoring + the coercion footgun
 
@@ -356,6 +341,35 @@ keys, bare attributes. Two house-style rules:
 
 The `[]` key-suffix declares an array field: `field.long[]: weekIds` lowers to
 `{ "field.long": { "name": "weekIds", "isArray": true } }`.
+
+## A field another object owns is linked, never re-declared
+
+When a field carries a value another object already declares, link it:
+
+```json
+{ "field.string": { "name": "customerEmail", "extends": "Customer.email" } }
+```
+
+The link inherits the subtype, `@maxLength`, validators and enum members. Retype
+`Customer.email` and this field follows; rename it and the load fails until the link is fixed. A
+second free-standing declaration drifts from the first with no gate to notice. Link:
+
+- a foreign-key field, to the key it references;
+- a prompt payload field filled from an entity, to that entity field;
+- a response or DTO field that is stored into a column, whichever way the value flows;
+- one business value declared on several objects (a `question`, a `slug`): declare it once, on
+  the object that owns it or as an abstract field, and link the rest.
+
+Leave a field unlinked only when no object owns the value: the caller computes it, or the user
+types it. Before adding a field, search the model for one with the same name.
+
+## A response served outside the app is a declared shape
+
+A body returned to an unauthenticated or external caller is an `object.projection` (over a
+view) or an `object.value` whose fields `extends` the entity fields they expose. The declared
+field set is the exposure: a column added to the entity is not published until someone adds it to
+the shape. Returning entity rows publishes every future column on the day it is added. See
+`references/read-views-and-projections.md`.
 
 ## Relationships
 
@@ -441,6 +455,11 @@ Every validator that becomes a CHECK takes an optional `@constraintName`.
 
 These are children of `object.entity`, alongside its fields and identities.
 
+## View groups (`group`), places (`place`) and view validators
+
+Declare ordered views on any `object.*` with `group` (`group.views`, ADR-0075): `@views` names fields, `<field>.<view>`, relationships, `<relationship>.<group>`, section `group`s, actions (`transition.action`, `operation.command`, `create`, `update`, `delete`), or a written `place` (when no object member has that name). `extends` inherits/replaces `@views` whole; defaults are `list`/`view`/`create`/`update`/`choice`; set `@confirm: true` on `operation.command`/`transition.action` (delete always asks); any `view.*` accepts `validator.*`.
+Declare hand-written screens/steps with `place` (`place.page`) at root or inside another `place` (`@title`, `@opens: [Place, Object.list]`), and single-target `@opens` on `view.hotlink` (short form targets its object), `operation.command` and `transition.action`. Name the app shell frame with `app.client { name: web, shell: <framePlace> }` inside `system.software` — that frame's `@opens` is the menu, and `screensRoutes()` stays inert without a `place.page` or frame. Drawn concrete stored entities derive `list`/`view`/`create`/`update` (+ extra screen groups; projections `list`/`view` only); unresolved `@opens` fails load with `ERR_PLACE_UNRESOLVED`.
+
 ## Discriminator inheritance (TPH)
 
 Several variants of one thing sharing **one table**: the base `object.entity` declares
@@ -457,10 +476,11 @@ what the thing is and relates to, never a product, a version or a step), then de
 concept's shape (`references/choosing-a-shape.md`, which also has the register and extend
 rules). List the provider once in the port's project
 configuration and every command that loads metadata (gen and its docs generators, verify,
-fmt) composes it. Where each port lists it, with a worked example:
-`references/typescript-providers.md`, `references/python-providers.md`,
-`references/csharp-providers.md`, `references/java-providers.md`,
-`references/kotlin-providers.md` (only this stack's are installed).
+fmt) composes it. Where each port lists it, with a worked example (only this stack's are
+installed): TypeScript `references/typescript-providers.md`, Python
+`references/python-providers.md`, C# `references/csharp-providers.md`, Java
+`references/java-providers.md`, Kotlin `references/kotlin-providers.md`,
+Rust `references/rust-providers.md`.
 
 Every port whose tools load the metadata needs its own copy: a TypeScript-only provider
 leaves the Java, Python or C# side, and its docs build, failing with `ERR_UNKNOWN_SUBTYPE` /
@@ -468,32 +488,13 @@ leaves the Java, Python or C# side, and its docs build, failing with `ERR_UNKNOW
 
 ## Requirements: a capability ledger (opt-in)
 
-`requirement.functional` and `requirement.architectural` are registered metadata types,
-declared beside the entities they describe and loaded by the same loader, available whether
-or not the project uses them yet. They record why each part of the model exists, so a field
-with no reason to exist becomes visible. Reach for them when the project needs to answer:
-
-- **"Why is this field here?"** A requirement binds a claim to a specific member.
-- **"What is broken but known?"** `@status: partial` plus `@disposition: accepted | deferred`.
-  No disposition means undecided, and `meta verify` counts those.
-- **"What have we committed to build and not built yet?"** `@status: planned`: the one status
-  where a dangling `@implementedBy` is correct. It never counts toward object coverage.
-- **"Which ticket covers this?"** `@trackedBy`.
-
-Every requirement must be violable: if you cannot say what breaking it looks like, it is a
-description, not a requirement.
-
-A commit that adds, changes or removes behaviour updates the ledger in the same commit (the
-claim, its `@status` and `@implementedBy`), or says in the commit message why it does not:
+`requirement.functional` and `requirement.architectural` record why each part of the model
+exists, what is known to be broken and what is still to be built, beside the entities they describe.
+They are available whether or not the project uses them yet. Read `references/requirements.md`
+before writing one. A commit that changes behaviour updates the ledger in the same commit:
 `verify` checks that links resolve, not that the ledger is current.
 
-`references/requirements.md` has the full authoring rules. The shape of one node:
+## Before the pull request
 
-```yaml
-- requirement.architectural:
-    name: everyStoredRowIsAddressable
-    status: live
-    statement: Every persisted row declares the identity by which it is addressed.
-    counterexample: A row that can be inserted but never pointed at.
-    implementedBy: [acme::shop::Order]
-```
+Run the `metaobjects-pr-check` skill on the branch. It lists new code typed by hand that this
+model could have generated; fix each flag, or answer it in one sentence in the pull request.

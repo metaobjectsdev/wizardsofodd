@@ -11,7 +11,7 @@ provider/LLM-call layer — you compose the call yourself.
 ## Contents
 - Wire the generator
 - What it emits
-- The response-format prompt fragment (FR-010)
+- The response-format prompt fragment
 - The three-step consumer pattern
 - Recommended LLM caller (bring-your-own)
 - Drift gate
@@ -39,7 +39,7 @@ export default defineConfig({
   outDir: "src/generated",
   generators: [
     entityFile(), queriesFile(), barrel(),
-    promptRender(),    // render<Name>() per template.prompt (the send side)
+    promptRender(),    // render<Name>() + <Name>Settings per template.prompt (the send side)
     outputParser(),    // parse*/safeParse* per responding template.prompt (the receive side)
   ],
 });
@@ -117,7 +117,7 @@ Field-type → Zod mapping: `field.string` → `z.string()`; `field.int`/`long`/
 `@required` → `.optional()`. Only a subtype outside that set, or a self-referencing
 `@objectRef`, falls through to `z.unknown()`.
 
-## The response-format prompt fragment (FR-010)
+## The response-format prompt fragment
 
 For every responding `template.prompt`, the `outputPrompt()` generator (same import
 path, `@metaobjectsdev/codegen-ts/generators`) emits a

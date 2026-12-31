@@ -1,6 +1,6 @@
 ---
 name: metaobjects-verify
-description: Use when checking a MetaObjects project for drift or changing its database schema — running and reading `meta verify` (--db, --codegen, --templates, --deps), emitting and applying migrations with `meta migrate`, fixing a model that will not load after an upgrade (`meta upgrade`), and interpreting conformance or test failures.
+description: Use when checking a MetaObjects project for drift or changing its database schema — running and reading `meta verify` (--db, --codegen, --templates, --deps), emitting and applying migrations with `meta migrate`, fixing a model that will not load after an upgrade (`meta upgrade`), and interpreting conformance or test failures; and when wiring verify into CI, git hooks, or a check, release or deploy script.
 ---
 
 # MetaObjects verify + migrations
@@ -18,9 +18,10 @@ derived from it. `verify` finds where a derived artifact has stopped matching, a
   helper, one option.** Hand your tool the schema `npx meta schema` prints, or let `meta migrate`
   emit the SQL. `meta verify --db` checks the live database whichever tool migrated it, in every
   port. Codegen and template drift run through each port's own build tool (table below).
-- **Never change a live database by hand.** The schema is derived like generated code: change
-  the metadata, then migrate (`meta migrate` or your own tool). A column added in `psql` is in
-  no migration, so the next migration fails on it or quietly diverges.
+- **Never change a live database by hand**, not even to preview a column or unblock a boot.
+  The schema is derived like generated code: change the metadata, then migrate (`meta migrate`
+  or your own tool). A column added in `psql` is in no migration, so the next migration fails
+  on it or quietly diverges.
 - **A failure almost always means the metadata changed and a derived artifact did not
   follow.** Fix the artifact (regenerate, migrate) or the metadata, not the gate.
 - **A model that does not load is not drift.** A retired name is a load error with no
@@ -32,7 +33,7 @@ derived from it. `verify` finds where a derived artifact has stopped matching, a
 
 | File | Open it when |
 |---|---|
-| `references/migration.md` | emitting or applying a migration, baselining, a first migration on a new database, view ownership (`@sql` / `@unmanaged`) |
+| `references/migration.md` | emitting or applying a migration, loading reference data (`rows/`), baselining, a first migration on a new database, view ownership (`@sql` / `@unmanaged`) |
 | `references/requirements.md` | the project declares `requirement.*` nodes, or a requirement diagnostic appears in a run |
 | `references/upgrading.md` | before upgrading MetaObjects, or when the project runs more than one port |
 
@@ -48,13 +49,10 @@ derived from it. `verify` finds where a derived artifact has stopped matching, a
 
 Migrations cannot drift from metadata: they are emitted from a metadata diff.
 
-One view case `verify --db` cannot see. A view body `origin.*` cannot express (a recursive
-CTE, a window function) is declared with `source.rdb` `@sql` and stays drift-checked; a
-database object owned elsewhere (Flyway, another application) is marked `@unmanaged: true` and
-reported as external. A hand-written view carrying neither marker is reported as
-informational and never failed, so an undeclared view standing in for an expressible
-`object.projection` gets past this gate; the `metaobjects-audit` skill is what finds it.
-`references/migration.md` has the full contract.
+One view case `verify --db` reports and never fails: a hand-written view declared with neither
+`@sql` nor `@unmanaged` (`references/migration.md`, "DDL-ownership escape valves"). One that
+stands in for an expressible `object.projection` passes this gate; the `metaobjects-audit`
+skill is what finds it.
 
 ## The model has to load first: `meta upgrade`
 
@@ -106,11 +104,63 @@ Three advisory passes ride along. None fails the build, and each finding names i
   the target is renamed, where a flagged overlay would fail loudly with
   `ERR_OVERLAY_NO_TARGET`. Mute with `--no-overlay-lint`.
 
+`meta verify` also gives advice. These findings never fail the build, and each names the exact change.
+On TypeScript the advice covers:
+
+- `unconsumed-generator`: a whole generator category that nothing outside generated code and
+  tests imports. Add its name to `generatorsOff` in `metaobjects.config.ts`; remove it again
+  when code needs it, and the next `meta gen` writes every file back. It judges categories,
+  never single files.
+- `stock-generator-copy`: an owned copy identical to the shipped generator. Import it from
+  the package (the line is in the finding) and `meta eject --undo` the copy.
+- `retyped-generated-name`: a string literal equal to a name a generated names module
+  exports, in a file that does not import it. Import the constant.
+- `enum-literal`: a declared enum member typed as a string. Use the generated enum constant.
+- `table-name`: a declared table name typed inside SQL text. Use the names constant.
+- `ship-without-verify`: a deploy, release or publish script in `package.json` that never runs
+  `meta verify`.
+- `gen-before-verify`: a script that runs `meta gen` before `meta verify`, so it can only pass.
+- `WARN_PLACE_UNREACHABLE`: a place on the screen map that no arrow leads to from any `app.client @shell` frame (advisory because a page may be reached only from an outside link such as an email).
+- `WARN_PLACE_NO_COMPONENT`: a written `place.page` (not a frame, nested step, or pure menu section) with no component bound in `defineScreens({ pages })`.
+
+**Only new findings, and declining costs one line.** `meta verify --write-advisory-baseline`
+records today's advisory findings in `.metaobjects/advisory-baseline.json` (commit it);
+`meta verify --new-only` then lists only findings beyond it, which is what a pull-request
+review reads. To decline a finding, add one entry with a reason to `verify.antiPatternIgnore`
+in `metaobjects.config.ts`, which drops it from every run:
+
+```ts
+verify: { antiPatternIgnore: [
+  { rule: "unconsumed-generator", construct: "form", reason: "forms land with the admin UI next sprint" },
+] },
+```
+
+An entry without a `reason` declines nothing and is reported. Refresh the baseline only in a
+change that fixes or declines findings, never to hide new ones.
+
 **Read the whole report.** Text output caps each advisory section at 20 lines and says how
 many it held back (`--limit <n>`, `--limit all`). On a pipe the default format is TOON: one
 machine-readable document on stdout with every gate's verdict and every finding, uncapped,
 and narration on stderr (`--format json` for JSON). A pass that did not run reports
 `status: "skipped"` and why, so an empty list means "found nothing", never "did not look".
+
+## A gate that runs is not a gate that blocks
+
+List every way code reaches production in this project, then check that each one stops on a
+verify failure. A pull-request check covers pull requests only.
+
+- **Deploy and release commands.** One that can be run from a laptop (`npm run deploy`, `fly
+  deploy`, a `Makefile` target, a publish script) runs verify first and aborts on failure: on npm
+  a `predeploy` script, or `meta verify && <deploy>`.
+- **Verify before regenerating.** A `check` script that runs `meta gen` and then `meta verify
+  --codegen` rewrites the drift and reports green. Regenerate only as a separate, deliberate step.
+- **Direct pushes.** If anyone can push past branch protection, add a pre-push hook or enforce
+  the rule for admins.
+- **Checks that need a database.** `verify --db` and `verify --replay` belong on the path that
+  applies migrations, against the database that path deploys to.
+
+Say which paths are covered when you report the work done. "Verify runs in CI" is not that
+statement.
 
 ## The drift checks
 
@@ -131,7 +181,14 @@ and narration on stderr (`--format json` for JSON). A pass that did not run repo
   `git checkout -- <file>` restores it. If the edit changed a rule the model declares (a
   length, a range, a required field), make the change in the metadata so the database and
   every port follow it. An `<Entity>.names.ts` artifact always fails on a hand edit, and the
-  C#, Java, Kotlin and Python gates compare bytes, so any edit fails there.
+  C#, Java, Kotlin, Python and Rust gates compare bytes, so any edit fails there.
+
+  **In Claude Code this gate can run each time the agent finishes.** It is off until someone
+  runs the port's `agent-docs` command with `--end-of-turn-check on` (Maven:
+  `-Dmetaobjects.endOfTurnCheck=on`), which adds a `Stop` hook to `.claude/settings.json`;
+  `off` removes it. It runs only when the model or a generated file changed since the last
+  clean check, and hands a failure back once. When it does, undo the edit, change the model
+  and run `gen`; do not change `verify.handEdits` or remove the hook to get past it.
 - **`--templates`**: for every `template.prompt` and `template.output`, resolves the text,
   parses each `{{...}}` reference, and fails if one is not on the payload value object.
 - **`--deps`**: re-resolves each declared dependency and compares its artifact's hash with
@@ -141,12 +198,19 @@ and narration on stderr (`--format json` for JSON). A pass that did not run repo
   diff, then `meta deps sync`. It is not in the bare default because it needs the publisher's
   path reachable, which a CI checkout of only your repo may not have.
 
-| Port | Codegen drift | Template drift | Dependency drift | Schema drift |
-|---|---|---|---|---|
-| TS | `meta verify --codegen` | `meta verify --templates` | `meta verify --deps`, `meta deps check` | `meta verify --db <url>` |
-| Java / Kotlin | `mvn metaobjects:verify -Dmeta.verify.mode=codegen` | `mvn metaobjects:verify -Dmeta.verify.mode=templates` | `mvn metaobjects:verify -Dmeta.verify.mode=deps` | Node `meta verify --db` |
-| C# | `dotnet meta verify --codegen` | `dotnet meta verify --templates` | `dotnet meta verify --deps` | Node `meta verify --db` |
-| Python | `metaobjects verify` (codegen is in the default) | n/a | `metaobjects verify --deps`, `metaobjects deps check` | Node `meta verify --db` |
+| Port | Every gate | Codegen drift | Template drift | Dependency drift | Schema drift |
+|---|---|---|---|---|---|
+| TypeScript | `npx meta verify` | `npx meta verify --codegen` | `npx meta verify --templates` | `npx meta verify --deps` | `npx meta verify --db <url>` (Node) |
+| C# | `dotnet meta verify` | `dotnet meta verify --codegen` | `dotnet meta verify --templates` | `dotnet meta verify --deps` | `npx meta verify --db <url>` (Node) |
+| Java / Kotlin | `mvn metaobjects:verify` | `mvn metaobjects:verify -Dmeta.verify.mode=codegen` | `mvn metaobjects:verify -Dmeta.verify.mode=templates` | `mvn metaobjects:verify -Dmeta.verify.mode=deps` | `npx meta verify --db <url>` (Node) |
+| Python | `metaobjects verify` | `metaobjects verify --codegen` | `metaobjects verify --templates` | `metaobjects verify --deps` | `npx meta verify --db <url>` (Node) |
+| Rust | `cargo meta verify` | `cargo meta verify --codegen` | `cargo meta verify --templates` | `cargo meta verify --deps` | `npx meta verify --db <url>` (Node) |
+
+To check data instead of drift, Node `meta validate <Object> [file]` (preview) holds a JSON document
+(or stdin; `--jsonl` for one per line) to the rules the model declares for that object, in the
+TypeScript wire form (for JSON another port writes, use JSON Schema). It exits 0
+valid, 1 invalid with `<file>:<line>: <path>: <reason>` on stderr, 2 when nothing was checked. An empty
+`--jsonl` input is valid and exits 0. Use it in a script rather than writing the rules again in `jq`.
 
 A clean run is silent. A failure names the entity or template, the drifted artifact and, for
 templates, the missing reference.
@@ -180,23 +244,6 @@ meta migrate --dialect postgres --slug add-user-shipping --dry-run   # preview w
   migration tool, which may be `meta migrate`. Each port's `gen` tooling stays native to its
   language.
 
-## Never hand-edit the live database
-
-No `psql` or console `ALTER TABLE` / `CREATE` / `DROP`: not to preview a column, not to patch
-a mismatch, not to unblock a boot. It is the usual way a database reaches a state no
-migration can reproduce. The column exists but no migration recorded it, so the next
-`meta migrate` tries to add it again and fails on `column ... already exists`, or the
-difference surfaces days later. "Just adding it quickly to see it" does not feel like a
-schema change, which is why it skips the metadata-first step; it is one.
-
-Apply every schema change the same way: change the metadata, then `meta migrate` (or, in a
-project that drives its own migrator, a migration written to match the regenerated schema).
-To see a new column in a tool or an app, apply the migration and look again.
-
-`meta verify --db` is a done-check, not only a CI gate. Run it after any work that touched the
-database or the metadata that shapes it: it fails on exactly this drift (a hand-added column,
-a missing index, a mismatched type) at once, not at the next boot.
-
 ## What `verify` cannot catch: a model that is wrong but consistent
 
 The drift checks compare derived artifacts with the metadata. They do not ask whether the
@@ -205,29 +252,9 @@ with `@dbColumnType: uuid`: the generated property is a string, the column reall
 so `verify --db` passes while every consumer converts between string and UUID (the
 `metaobjects-authoring` skill covers the smell). Nothing drifted; the model is wrong.
 
-For a rule like that, add a project-local CI lint over the metadata sources. A grep is enough:
-
-```
-# fail the build if any field.string carries @dbColumnType: uuid.
-# Illustrative: tune the matcher to your source format (canonical JSON or sigil-free YAML).
-! grep -rEzl '"field\.string"[^}]*"@dbColumnType"[^}]*"uuid"' metaobjects/
-```
-
-Make it a ratchet: it stays red until the last offending field is `field.uuid`, so it is both
-the migration's completion check and a permanent guard against the smell coming back.
-
-The other rule worth a ratchet is **no physical name as a literal**. Nothing in `verify`
-reads the code you wrote: `--codegen` compares generated files with a fresh generation and
-`--db` compares the database with the metadata. Build the alternation from the metadata's own
-`@table` / `@view` / `@column` values and fail on any hit outside generated output:
-
-```
-# fail the build if a declared physical name is spelled in hand-written source.
-# Illustrative: generate the alternation from your metadata. A typed ORM handle never matches.
-! grep -rEn '"(orders|created_at|purpose_code)"' src/ --exclude-dir=generated
-```
-
-The fix for a hit is the `<Entity>Names` constant (`metaobjects-runtime-ui`).
+For a rule like that, or for "no physical name as a literal" in the code you wrote (where
+`verify` only advises, and only on TypeScript), add a project-local grep to CI as a ratchet. Both scripts are in
+`references/migration.md`, "Ratchet lints for what `verify` cannot see".
 
 ## Reading conformance and test failures
 

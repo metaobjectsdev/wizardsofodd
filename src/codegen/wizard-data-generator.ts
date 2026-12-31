@@ -112,6 +112,7 @@ export const GUILD: readonly Wizard[] = WIZARDS.map((w) => ({ ...w, ...PROMPT_TE
 export const wizardData = (dir = "data/wizards"): Generator => ({
   name: "wizard-data",
   target: "personas",
+  inputs: [dir],
   generate: oncePerRun(async (): Promise<EmittedFile[]> => {
     const wizards = await loadWizards(dir);
     // Bare filenames — the engine writes them under the "personas" target's outDir.

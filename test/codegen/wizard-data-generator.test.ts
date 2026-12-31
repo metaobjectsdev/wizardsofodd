@@ -28,6 +28,11 @@ async function generateFiles(wizards: Record<string, ReturnType<typeof wizard>>)
 }
 
 describe("wizard-data generator", () => {
+  it("declares data/wizards in inputs so incremental codegen and verify track edits", () => {
+    expect(wizardData().inputs).toEqual(["data/wizards"]);
+    expect(wizardData("custom/dir").inputs).toEqual(["custom/dir"]);
+  });
+
   it("stops on a rival who is no wizard, naming the wizard and the rival", async () => {
     await expect(generate(wizard("tally", ["lorekeper"], 1), wizard("lorekeeper", [], 2))).rejects.toThrow(
       'wizard-data: tally bickers with "lorekeper", who is no wizard',

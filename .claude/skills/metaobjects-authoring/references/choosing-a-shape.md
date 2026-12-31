@@ -103,7 +103,7 @@ lives in `field.timestamp` (instant by default) + the `@localTime` naive opt-out
 { "field.timestamp": { "name": "opensAt", "@localTime": true } }
 ```
 
-**URIs / IPs — strict by default, `@lenient` to store any string (#234).** `field.uri` is a
+**URIs / IPs — strict by default, `@lenient` to store any string.** `field.uri` is a
 strict **absolute, scheme-bearing URI** (`https://a.com`, `mailto:a@b`; a scheme-less
 `example.com` or a bare `/path` is rejected) and `field.inet` is a strict **IPv4/IPv6 literal**
 (no hostnames, no CIDR). When a field must hold a *not-necessarily-well-formed* value — an
@@ -134,6 +134,12 @@ server supplies it).
 { "field.timestamp": { "name": "createdAt", "@autoSet": "onCreate", "@required": true } }
 { "field.timestamp": { "name": "updatedAt", "@autoSet": "onUpdate" } }
 ```
+
+**`@default` is a plain value; `@dbDefault` is a SQL expression.** `@default: "Untitled()"` is that
+text. For a value the database works out, write `@dbDefault: "now()"` or
+`@dbDefault: "CURRENT_TIMESTAMP(3)"`; a `@required` field with one is optional on POST. Both on one
+field is a load error. An older model may hold `now()`, `CURRENT_TIMESTAMP` or
+`gen_random_uuid()` in `@default`: `meta upgrade --apply` moves it.
 
 **String-shaped natives & validated strings (ADR-0036 Wave 3).** A URL/URI is its own
 native type with URL behavior → **`field.uri`** (subtype, step 2a), not a validated
@@ -176,9 +182,10 @@ The per-language example and wiring is in the skill's `references/<language>-pro
 
 **Converge before inventing.** Search the shipped vocabulary first (`meta types
 <term>`) and check the roadmap — if core already models (or plans) the concept, model
-yours in a fold-in-friendly shape. The type names `api`, `operation`, `surface`, and
-`binding` are chartered for planned core vocabulary — never claim one for a
-project-local type (a later core release would force a breaking rename).
+yours in a fold-in-friendly shape. `api`, `operation` and `binding` already ship as
+registered (experimental) vocabulary, and `surface` is chartered for planned core
+vocabulary — never claim any of the four for a project-local type (a later core release
+would force a breaking rename).
 
 **Design rules for downstream vocabulary that ages well.** Keep the node protocol-
 and address-free — the subtype names the *concept*; transport/protocol is a closed

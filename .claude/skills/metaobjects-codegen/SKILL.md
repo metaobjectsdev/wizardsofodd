@@ -1,6 +1,6 @@
 ---
 name: metaobjects-codegen
-description: Use when you need ANY output derived from the MetaObjects model — write your own generator (Zod, DTOs, a client, docs, anything) or eject a reference one — and when configuring or running code generation: editing the gen config (metaobjects.config.ts) to choose generators, targets or the SQL dialect (e.g. postgres to sqlite), the gen command, and hand-edit-preserving regeneration.
+description: "Use when you need ANY output derived from the MetaObjects model — write your own generator (Zod, DTOs, a client, docs, anything) or eject a reference one — and when configuring or running code generation: editing the gen config (metaobjects.config.ts) to choose generators, targets or the SQL dialect (e.g. postgres to sqlite), the gen command, and hand-edit-preserving regeneration."
 ---
 
 # MetaObjects code generation
@@ -14,7 +14,7 @@ can vendor or replace.
 ## Essentials
 
 - **MetaObjects is the core; the generators are yours.** The model, loader, registry,
-  `verify`, `migrate` and prompt render are what MetaObjects guarantees. The generators it
+  `verify` and prompt render are what MetaObjects guarantees; `migrate` is a reference helper. The generators it
   ships are reference helpers: run one as shipped, copy it with `eject` to change it, or write
   your own. A generator in this repo is ordinary source you own, and editing or writing one
   needs no permission. A rule against changing MetaObjects itself is about a different
@@ -37,10 +37,19 @@ can vendor or replace.
 
 ## Reference files — open only the one your task needs
 
-Your server language's file (`references/typescript.md`, `references/java.md`,
-`references/kotlin.md`, `references/csharp.md` or `references/python.md`) has the exact
-config, generator names and commands for this project; only the ones for this project's
-stack are installed. The other files are topics: open one when its row matches the task.
+Your server language's file has the exact config, generator names and commands for this
+project; only the stack's are installed, and a Rust project reads `cargo meta gen --list`
+instead:
+
+| Server | Page |
+|---|---|
+| TypeScript | `references/typescript.md` |
+| Java | `references/java.md` |
+| Kotlin | `references/kotlin.md` |
+| C# | `references/csharp.md` |
+| Python | `references/python.md` |
+
+The other files are topics: open one when its row matches the task.
 
 | File | Open it when |
 |---|---|
@@ -51,6 +60,7 @@ stack are installed. The other files are topics: open one when its row matches t
 | `references/template-or-code.md` | choosing between a code generator and a Mustache template |
 | `references/physical-names.md` | before you write a table, column or index name as a string |
 | `references/wire-format.md` | a generated API's JSON for decimals or null value-object members is not what a client expects, or you are about to edit a JSON converter or annotation |
+| `references/call-timers.md` | you write code that calls an outside service, an AI provider, a hand-written query or a long job, or someone asks what is slow |
 | `references/dependencies-and-shared-models.md` | the project consumes or publishes metadata across projects |
 | `references/typescript-document-store.md` | a TypeScript project on MongoDB, or any store MetaObjects does not manage, wanting a tested repository generator |
 | `references/typescript-mysql.md` | a TypeScript project on a MySQL database |
@@ -61,35 +71,20 @@ stack are installed. The other files are topics: open one when its row matches t
 
 ## When generated output does not fit
 
-1. **The metadata**, if the model is wrong: a wrong column type, a missing relationship, a
-   join that should be a projection. Fixing the model fixes every port at once.
-2. **Your own generator**, if the model is right and the emit is wrong: naming, file layout,
-   imports, framework, signatures.
-3. **Hand-write** only what metadata cannot express (business logic, calls to other systems),
-   in a non-generated file that imports the generated types.
-
-Hand-writing something the metadata already describes is step 3 used as step 1. Whatever
-follows a pattern from the metadata is regenerated, never hand-coded: FK columns, CRUD,
-validator chains, type-safe finders, `relations()` blocks. Most views are in that group too:
-model one as an `object.projection` and the view DDL is generated
+Follow the order in Essentials: the metadata, then your generator, then hand-written code in a
+non-generated file that imports the generated types. Whatever follows a pattern from the
+metadata is regenerated, never hand-coded: FK columns, CRUD, validator chains, type-safe
+finders, `relations()` blocks. Most views are in that group too: model one as an `object.projection` and the view DDL is generated
 (`references/choosing-layers.md`). A view body origins cannot express (a recursive CTE, a
 window function, a set operation) goes in the `source.rdb` `@sql` escape, so the tool still
 registers and drift-checks it.
 
-**Your generators are yours.** The model is scaffold-and-own: a reference generator you eject
-is copied into your repo, its header says it is now yours to change, and it carries no
-`@generated` header. The mistake to avoid has been seen in practice: an agent told not to
-touch upstream drops "edit the generator" from its options and hand-writes the layer. If the
-generated shape is wrong, the generator is the file to open.
+**A defect in generated code is a defect in your generator.** Fix the generator that emitted it
+in the same change, not upstream. What does belong upstream, and the steps per port:
+`references/owning-generators.md`.
 
-**A defect in generated code is a defect in your generator.** When output does not compile,
-has the wrong shape or collides with your code, fix the generator that emitted it (or the
-runtime file `eject` copied beside it) in the same change. Do not file an issue upstream, pin
-an older release or patch a clone of MetaObjects for it. What is upstream is only what you
-cannot own: the loader and metamodel, the core runtime, the codegen engine and
-`meta migrate`. Per-port steps: `references/owning-generators.md`.
-
-**Do not hand-edit generated output for a change you want to keep.** Every file a reference
+**Do not hand-edit generated output: change the model and run `gen`.** `verify --codegen` fails on
+a hand edit in every port; only a TypeScript project can allow them (`verify.handEdits`). Every file a reference
 generator emits carries a generated header (`@generated by …` on TypeScript and Python,
 `<auto-generated/>` on C#, `GENERATED` on Java and Kotlin; a generator you write adds one
 only if it chooses to). An edit inside one is a second copy of a rule the model owns, and a
@@ -98,6 +93,39 @@ about emitted output, not about your generators, which are edited like any other
 
 **Wire a generator only for output you will consume.** An emitted file nobody imports reads
 as an invitation to adopt a surface you decided against.
+
+## Before you write code the model describes
+
+Before writing a query, route, client, form or list of values, run `meta gen --list` and `meta types`. Import generated names; never retype one. A new deploy or settings file starts from the 1.4.0 packs.
+
+## Turning a whole category off, and back on (TypeScript)
+
+A generator's stable name (`entity`, `queries`, `routes`, `form`, `names`, …) is a category:
+everything it emits. When nothing in the project uses a category, turn the category off
+rather than deleting files or narrowing it one file at a time:
+
+1. **See what is on.** `meta gen --list` marks each wired generator `WIRED`, and one you
+   turned off `OFF (generatorsOff)`. `meta verify` names any category that is on and that
+   nothing outside generated code and tests imports, with the line to add.
+2. **Turn it off.** Add its stable name to `generatorsOff` in `metaobjects.config.ts`, and
+   leave the entry in `generators` where it is:
+
+   ```ts
+   export default defineConfig({
+     generators: [entityFile(), queriesFile(), routesFile(), barrel()],
+     generatorsOff: ["queries"],   // nothing writes queries; the next full `meta gen` removes their files
+   });
+   ```
+
+   The next full `meta gen` writes nothing for it and deletes the files it wrote before (an
+   edited one is kept and named, for you to delete). `meta verify --codegen` stops expecting
+   them.
+3. **Turn it back on.** Remove the name from `generatorsOff`. The next `meta gen` writes every
+   file of the category again, so code that starts needing it gets all of it.
+
+Narrowing inside a category (a generator's `filter`, or an entity filter on one run) stays
+available when you want it; it is never required, and no check asks you to prove a file is
+imported one by one.
 
 ## Need an output? Write the generator
 
@@ -168,10 +196,10 @@ without typechecking and a wrong accessor runs silently.
 
 Every port's minimal generator and two worked examples to copy (JSON Schema and OpenAPI 3.1)
 are in "Write your own generator":
-<https://github.com/metaobjectsdev/metaobjects/blob/v1.3.0/docs/recipes/write-your-own-generator.md>.
+<https://github.com/metaobjectsdev/metaobjects/blob/v1.4.0/docs/recipes/write-your-own-generator.md>.
 For those two documents themselves, the stock `contract-schema` and `openapi` generators emit
-them from 1.2.1, run through the Node `meta` CLI on any port:
-<https://github.com/metaobjectsdev/metaobjects/blob/v1.3.0/docs/features/contract-emitters.md>.
+them since 1.3.0, run through the Node `meta` CLI on any port:
+<https://github.com/metaobjectsdev/metaobjects/blob/v1.4.0/docs/features/contract-emitters.md>.
 
 ## Selecting generators
 
@@ -238,11 +266,24 @@ dependency owns unless `scope.include` names that package
 (`references/dependencies-and-shared-models.md`, which also covers publishing with
 `sharedModelFile()`).
 
+## Commands per port
+
+| Port | Generate | Own a generator | List generators and owned copies | Format metadata |
+|---|---|---|---|---|
+| TypeScript | `npx meta gen` | `npx meta eject <name>` | `npx meta eject --list` | `npx meta fmt` |
+| C# | `dotnet meta gen` | `dotnet meta eject <name>` | `dotnet meta gen --list` | `dotnet meta fmt` |
+| Java / Kotlin | `mvn metaobjects:generate` | `mvn metaobjects:eject -Dnames=<name>` | `mvn metaobjects:eject -Dlist` | `mvn metaobjects:fmt` |
+| Python | `metaobjects gen` | `metaobjects eject <name>` | `metaobjects gen --list` | `metaobjects fmt` |
+| Rust | `cargo meta gen` | `cargo meta eject <name>` | `cargo meta gen --list` | — |
+
 ## You don't have to generate everything
 
-Codegen is à la carte. When the app's API does not match generated CRUD, generate the data
-layer and hand-write only the routes, calling the generated queries; do not abandon codegen
-for the data access too. An entity's own columns plus a joined extra is an entity read-view,
+Codegen is à la carte. When the app's API does not match stock CRUD, still generate the data
+layer and declare each custom action or read as an `operation.command` or `operation.query`
+with `@permission` (served by `service` and `service-routes`) — its route, input validation
+and permission point are generated, and only the body is written by hand, calling the
+generated queries. Keep hand-written handlers only for non-API responses (HTML pages, SSE),
+asking the same policy. An entity's own columns plus a joined extra is an entity read-view,
 not a projection; derived or aggregate data is a projection whose generated query you call.
 Details and the adoption rules: `references/choosing-layers.md`.
 
@@ -259,7 +300,7 @@ DB context).
 (`.metaobjects/.gen-state/.hashes/`), on every port. A file that still hashes to what the
 generator recorded writing is safe to overwrite. A file that was edited, or that the
 manifest has no record of, is refused by name. TypeScript also three-way merges against a
-snapshot when one is present locally. Editing the content is what takes ownership of a file,
+snapshot when one is present locally or can be rebuilt from HEAD. Editing the content is what takes ownership of a file,
 because that is what changes the hash; the header is not the write decision, and deleting it
 is just another edit. (Java and Kotlin before 8.1.0 worked the other way round: an edit was
 overwritten and only removing the `GENERATED` token protected a file. That no longer holds.
@@ -315,6 +356,11 @@ wire the `names` generator, since no port generates it by default. Reference its
 from raw SQL, migration scripts and external mappings; prefer the ORM's typed column handle
 where one exists. Details: `references/physical-names.md`.
 
+The same holds for enum members: the entity generator emits a constant for them (on Python, for a
+shared enum), so a member is imported, never typed. A generator you own that makes an LLM or HTTP
+call reads its settings (`@model`, `@maxTokens`, a tool's `@toolName`) from the template node it
+is generating for; a literal in the generator body is the same drift one level up.
+
 ## The JSON your API writes is a project setting
 
 Each port writes what its language's standard serializer writes: a C# decimal is a JSON
@@ -330,9 +376,9 @@ Generated schema targets a SQL dialect, set once in the project's codegen config
 
 - `postgres`: the default, fullest-featured.
 - `sqlite`: supported; rejects non-default DB schemas.
-- `d1` (Cloudflare D1): TypeScript only. It is SQLite at the SQL level.
-- `mysql`: TypeScript codegen and runtime only. `meta migrate` does not own a MySQL schema
-  and refuses `--dialect mysql`; you keep the DDL yourself.
+- Cloudflare D1 is `sqlite` here (`d1` is refused); `d1` is a `meta migrate` dialect (TypeScript).
+- `mysql`: TypeScript codegen only; the TypeScript, Java and Python runtimes read it. `meta
+  migrate` does not own a MySQL schema and refuses `--dialect mysql`; you keep the DDL.
 
 Field subtypes map to the dialect's column types deterministically (`field.string` +
 `@maxLength` → `varchar(N)`, `field.currency` → integer, `field.uuid` → native `uuid` on
@@ -365,29 +411,23 @@ credential stripping all read it, so they agree. A subclass hook
 (`EntityGenerator.PropertyName`, `DbContextGenerator.PropertyName`) that disagrees with the
 resolver is refused.
 
-## Upgrading a project from 1.0 to 1.1
+## Upgrading
 
-Read the upgrade guide,
-https://github.com/metaobjectsdev/metaobjects/blob/v1.3.0/docs/features/migrations/upgrading-1.0-to-1.1.md,
-before the first `gen`, for every port the project uses: the build can stay green while the
-result is wrong. It lists the steps in order and every change that needs action.
+Before the first `gen` on a new release, read the upgrade guide for every port the project
+uses (the `metaobjects-verify` skill, `references/upgrading.md`, says which): the build can
+stay green while the result is wrong. Moving from 1.3.x to 1.4.0 starts with
+https://github.com/metaobjectsdev/metaobjects/blob/v1.4.0/docs/features/migrations/upgrading-1.3-to-1.4.md
+(composite keys, `@dbDefault`, strict list queries, dependency package ownership, and format 5
+snapshots); a project still on 1.0 starts with
+https://github.com/metaobjectsdev/metaobjects/blob/v1.4.0/docs/features/migrations/upgrading-1.0-to-1.1.md
+(snake_case default names, documentation as generators, the `wire` setting).
 
-- Default column and table names are `snake_case` in every port (C#, Java, Kotlin's runtime
-  and Python used to default to the field names). A database whose columns are named like
-  its fields needs `"naming": { "columns": "literal" }` in `.metaobjects/config.json`, or
-  regenerated code queries columns that do not exist. The per-port naming flags and
-  generator args are removed.
-- Documentation is a generator in the project's list, and the docs commands are removed. C#
-  and Python also need a generator list (`dotnet meta init`; `metaobjects.config.yaml`).
-- Upgrade to 1.1.2 or later. With no `wire` setting, each port writes its language's
-  standard JSON (C#, Java and Kotlin keep their 1.0.x decimals and null members). A project
-  whose clients expect 1.1.0's canonical decimal strings declares `"wire": { "decimals":
-  "string", "nullMembers": "omit" }`; see `references/wire-format.md`. A fractional
-  validator `@min` or `@max` is refused (write an integer bound).
-- **Resync the generators you own.** An ejected copy keeps the logic it was copied with, and
-  a plain `gen` does not refresh it. `meta eject --list` (TypeScript;
-  `metaobjects gen --list` in Python, which has no `eject --list`; `dotnet meta gen --list`;
-  `mvn metaobjects:eject -Dlist=true` in Java and Kotlin) reports each copy that differs
-  from the reference. `eject <name> --force` takes the new reference for a copy you never
-  edited; a copy you edited is three-way merged. Steps for 1.0.x:
-  https://github.com/metaobjectsdev/metaobjects/blob/v1.3.0/docs/features/migrations/upgrading-within-1.0.md.
+**Resync the generators you own.** An ejected copy keeps the logic it was copied with, and a
+plain `gen` does not refresh it. The list command for your port ("Commands per port", above)
+reports each copy that differs from the reference. `eject <name> --force` takes the new
+reference for a copy you never edited; a copy you edited is three-way merged (TypeScript).
+
+## Before the pull request
+
+Run the `metaobjects-pr-check` skill on the branch. It names each place where the change typed
+what a generator writes; fix each flag, or answer it in one sentence in the pull request.

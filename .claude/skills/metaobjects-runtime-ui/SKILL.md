@@ -1,6 +1,6 @@
 ---
 name: metaobjects-runtime-ui
-description: Use when wiring MetaObjects generated code into an app — calling or serving the generated REST API (collection URLs, filters, sort, pagination, wire format), runtime queries and CRUD, and the web client (fetcher and base URL, forms, grids).
+description: Use when writing application code that reads or writes data a MetaObjects model declares — a query, an insert or update, a status or state change, comparing or assigning an enum value, an event or message name, a hand-written repository — and when calling or serving the generated REST API (collection URLs, filters, sort, pagination, wire format) or wiring the web client (fetcher and base URL, forms, grids).
 ---
 
 # Wiring MetaObjects runtime + web client
@@ -18,6 +18,8 @@ the imports and types for this project's stack are in the reference files.
 - **A table or column name comes from the generated names artifact, never a string literal.**
   `@column` is free-form, so a name guessed from the field is wrong silently. The artifact is
   opt-in: check it exists first.
+- **An enum member comes from the generated enum, never a string literal**, and a status write
+  goes through its declared transition or names the state it moves from.
 - **A collection URL is the entity NAME `snake_case`d, then pluralized** (`PostCategory` →
   `/post_categories`), never the physical table.
 - **Currency is integer minor units on the wire.** Format it in the client; never do float
@@ -26,6 +28,11 @@ the imports and types for this project's stack are in the reference files.
   Omit it and every generated hook drops the prefix while compiling clean.
 - **Grids are opt-in per entity** (`layout.dataGrid`). No grid files for an entity without one
   is expected, not a broken build.
+- **Guard stock routes and declare access rules.** Guard stock CRUD mounts with your
+  framework's hook; for any rule beyond "is the caller signed in" (including user-owned rows),
+  declare an `operation.command` or `operation.query` with `@permission` (served by `service`
+  and `service-routes`) and read the actor in its body — never type a permission check into a
+  handler.
 
 ## Reference files — open the ones for your stack
 
@@ -33,7 +40,7 @@ Only the files for the servers and clients in this project's stack are installed
 
 | File | Open it when |
 |---|---|
-| `references/typescript.md`, `references/java.md`, `references/kotlin.md`, `references/csharp.md`, `references/python.md` | the project's server language is that one: the runtime and REST specifics |
+| TypeScript `references/typescript.md`, Java `references/java.md`, Kotlin `references/kotlin.md`, C# `references/csharp.md`, Python `references/python.md` (only the stack's are installed; Rust has none) | the project's server language is that one: the runtime and REST specifics |
 | `references/react.md` | the web client is React |
 | `references/tanstack.md` | the web client uses TanStack Query or Table (grids, hooks, filters) |
 
@@ -71,11 +78,17 @@ emit it per object: `ProgramNames.fields.createdAt.column` on TypeScript,
 the metadata owns: rename the column in metadata and the constant follows, the literal does
 not, and nothing reports it. `callPurpose` may well live in `purpose_code`.
 
-**Prefer a typed handle where one exists.** A Drizzle column object, an Exposed `Column` or an
-EF Core property is checked against the schema at compile time; a string constant is not. The
-constants are for the places with no handle: raw SQL, a string-keyed query builder, and a
-hand-written repository on a port whose generated model has no persistence binding (Java,
-Python). Your server reference names both for this stack.
+**Three rungs, in order. Stop at the first that can express the query.**
+
+1. The generated query or repository helper, or the `ObjectManager`.
+2. The ORM's typed handle: a Drizzle column object, an Exposed `Column`, an EF Core property.
+   The compiler checks it against the schema.
+3. Raw SQL, only for what the first two cannot express. Every identifier comes from the names
+   artifact and every value is a bound parameter, an enum value fed from its generated constant.
+   Java and Python have no second rung: their generated models carry no persistence binding.
+
+Dropping to rung 3 because it is quicker to type is how names drift. A literal table, column or
+enum value inside SQL text is a defect on every rung.
 
 **Check the artifact exists first.** No port generates it by default: every port's generator
 list is the complete list, and upgrading never edits a config written earlier. Look for
@@ -83,10 +96,58 @@ list is the complete list, and upgrading never edits a config written earlier. L
 `names` generator is the first step (the `metaobjects-codegen` skill says how), not writing the
 literal because there is no constant.
 
+## Enum members come from the generated enum, never a literal
+
+Use the generated constant wherever a member is written or compared: an insert, an update, a
+filter, a `switch`, an event or message name. For an entity `Order` with an enum `status`:
+
+| Port | Generated | Reads as |
+|---|---|---|
+| TypeScript | `<Entity><Field>Enum` (a Zod enum) beside the union type; a shared one in `enums.ts` | `OrderStatusEnum.enum.PAID`, `OrderStatusEnum.options` |
+| C# | a nested `enum` on the entity; a shared one in `Enums.g.cs` | `Order.OrderStatus.PAID` |
+| Java | a nested `enum` on the generated DTO; a shared one is its own type | `OrderDto.OrderStatus.PAID` |
+| Kotlin | an `enum class` | `OrderStatus.PAID` |
+| Python | a `str` `Enum` class, `<Entity><Field>Enum`, in the entity's module, member names upper-cased; a shared one in `enums.py` | `OrderStatusEnum.PAID` (`.value` is the declared member) |
+| Rust | an `enum` | `OrderStatus::Paid` |
+
+Shared means a package-level abstract `field.enum` the field `extends`. On Python the
+field of an enum declared inline is still typed `Literal[...]`, so assign it `.value`.
+
+A literal the compiler checks against the generated type (`const s: OrderStatus = "PAID"`)
+breaks the build on a rename and is safe. A literal nothing checks is not: an object spread into
+`.set(...)`, a `Record<string, unknown>`, a `dict`, a JSON body, an event name, SQL text. When
+in doubt, use the constant.
+
+## A status write names the state it moves from
+
+A write to a lifecycle column (`status`, `state`, `phase`) is a transition. **Declare it first**:
+a `transition.action` on the enum, or an `operation.command` that claims it (the
+`metaobjects-authoring` skill, `references/business-rules.md`). The `service` generators of
+TypeScript and Rust enforce the declared moves, so call the generated command there. Java,
+Kotlin, Python and C# verify the declaration but refuse to generate an operation with
+`@transitions`, so on those ports, and wherever the model has no transition, you write the guard.
+
+The guard makes the write conditional on the current value, in one statement, and checks how
+many rows it changed. Zero rows means the row was not in the state you assumed: handle it. A
+write by id alone lets a retry or a late callback move a row backwards.
+
+| Port | Guarded write |
+|---|---|
+| TypeScript | `om.guardedUpdate("Order", id, { field, from: [...], to })`, `om.updateMany("Order", filter, data)`, or a Drizzle `update` with the state in its `where` |
+| C# | EF Core `Where(id and state).ExecuteUpdateAsync(...)` |
+| Kotlin | Exposed `OrderTable.update({ id and state }) { ... }` |
+| Java | `om.updateObjects(oc, order, <id and state Expression>, values)` |
+| Python | `om.update_many("Order", {"id": id, "status": from_state}, {"status": to_state})` |
+
+Your server reference has each one in full. The generated update helpers, a single `update` and `PATCH` routes are
+by primary key, so they are not guards. Several source states use `IN`. An insert's initial
+value is not a transition. Keep hand-written moves in one module, so the rule is not scattered
+across `where` clauses.
+
 ## The REST contract
 
-Generated routes, and hand-written ones that want the same clients, speak one HTTP contract in
-every port, so one web client serves any backend language.
+Generated CRUD routes and declared-operation routes speak one HTTP contract in every port, so
+one web client serves any backend language.
 
 ### URLs
 
@@ -106,9 +167,8 @@ is the entity name `snake_case`d and then pluralized, derived from the name and 
 An `object.projection` and a view-backed `object.report` use the same rule (`OrderSummary` is
 `/order_summaries`). A report has a list route only and, in TypeScript, a list hook named `use`
 + the plural of its name (`useMemberUtilizations`; `use<Report>List` when the plural is the
-name itself); it has no grid, form or detail hook. Before 1.0 the ports spelled multi-word and
-irregular names differently (`/order-summaries`, `/ordersummaries`, `/ordersummarys`); those
-spellings now 404, so a client written against one has to follow.
+name itself); it has no grid, form or detail hook. Any other spelling of the segment
+(`/order-summaries`, `/ordersummaries`) is a 404.
 
 | Verb | Path | Purpose |
 |---|---|---|
@@ -162,29 +222,26 @@ and a 5xx as retryable.
 
 ## The web client: one fetcher, one base URL
 
-The client never calls `fetch` directly. Every generated hook delegates to one `EntityFetcher`
-you supply at the app root:
-
-```ts
-export type EntityFetcher = <T>(path: string, init?: RequestInit) => Promise<T>;
-```
+Every generated hook, grid and form goes through one `EntityFetcher` you supply at the app root
+with its `baseUrl`. It attaches auth, parses the JSON and **throws on a non-2xx response**.
 
 ```tsx
-<EntityFetcherProvider fetcher={fetcher} baseUrl="/api">
+// EntityFetcher, from @metaobjectsdev/runtime-web:
+//   <T>(path: string, init?: RequestInit) => Promise<T>
+<EntityFetcherProvider fetcher={fetcher} baseUrl="/api">   {/* from @metaobjectsdev/tanstack */}
+  <App />
+</EntityFetcherProvider>
 ```
 
-Generated hooks pass an entity-relative path (`/customers`) and the provider prepends
-`baseUrl`. The base URL is a deployment fact (a separate API host, a dev proxy, a preview
-environment), which is why it is supplied at runtime and not generated from the server's
-`apiPrefix`. It defaults to `""`, which is right only when the server mounts at the root.
-Your fetcher attaches auth, parses the JSON, and **throws on a non-2xx response**: the hooks
-rely on the throw for their error state. Grids, forms, the filter serializer and the cell
-renderers all sit on this one seam.
+For a working fetcher with auth and error handling, see `references/tanstack.md`, "The
+`EntityFetcher` contract" (TanStack client stacks only).
 
 ## Grids are opt-in per entity
 
 Read and CRUD hooks are generated for every entity. Grid artifacts are generated only for an
-entity that declares a `layout.dataGrid` child, and `meta gen` says so in its warnings:
+entity that declares a `layout.dataGrid` child or a `list` view group, and `meta gen` says so in its
+warnings. A `list` group gives the whole list (filters, paging, selection, actions); your client's
+reference shows it. A `layout.dataGrid` gives a plain grid:
 
 ```jsonc
 { "layout.dataGrid": { "name": "default", "@columns": ["name", "email"] } }

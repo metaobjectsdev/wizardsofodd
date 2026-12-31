@@ -57,8 +57,8 @@ ever be, or things flattened into list attributes (the `metaobjects-authoring` s
 **Hand-rolled reverse-query repository methods (ADR-0038) → recommend the generated reverse
 FK finder.** Reverse navigation — *"find all the rows that reference this one"* — is now
 codegen. Flag a hand-written reverse-query method (a `findByParentId` / `findBy<Parent>`
-repository finder, or a manual `WHERE fk = ?` query helper — exactly what a JVM adopter
-hand-writes in its `SceneRepository`) and recommend the **generated reverse FK finder**
+repository finder, or a manual `WHERE fk = ?` query helper, such as a hand-written
+`OrderLineRepository.findByOrderId`) and recommend the **generated reverse FK finder**
 instead: codegen now emits `find<Source>By<FkField>` plus a batched `…In(ids)` variant from
 the FK metadata, idiomatic per port (Spring repository finder / EF query method / Python or
 TS query function). It is **performant** (one indexed query, no N+1) and **framework-free**
@@ -95,7 +95,7 @@ attribute; one-off author-supplied properties → the `attr.properties` bag. Onl
 with its own behavior/attributes earns a subtype, and transport/protocol is never the
 subtype axis (keep the node protocol- and address-free; variants behind the discriminator).
 **Converge before inventing** — check shipped vocabulary AND the planned/chartered names
-(see `calibration.md`, "Planned, not shipped"); never claim a chartered name for a project-local
+(see `calibration.md`, "Never in any port"); never claim a chartered name for a project-local
 type. **Recommendation:** propose a project-registered provider (explicit loader wiring,
 ADR-0023 — never a loosened `strict` free-ride), a `metadata_sketch` of the node, and the
 owned generator that retires the duplication; a second independent consumer needing the
