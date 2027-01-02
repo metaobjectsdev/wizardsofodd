@@ -33,7 +33,7 @@
     "@metaobjectsdev/sdk": "1.4.1",
     "drizzle-orm": "^0.45.2",
     "drizzle-zod": "^0.8.3",
-    "hono": "^4.13.18",
+    "hono": "^4.13.28",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "yaml": "^2.9.0",
