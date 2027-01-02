@@ -86,7 +86,7 @@ async function runGates(
   const closed = await closedState(c.env);
   if (closed === "killed") return refuse(REFUSALS.killed);
   if (closed === "tripped") {
-    const limits = await readLimits(db).catch(() => null);
+    const limits = await readLimits(db);
     return refuse(limits?.messages.tripped ?? REFUSALS.killed);
   }
 
@@ -134,6 +134,7 @@ async function runGates(
       ip: limits.messages.ip,
       visitor: limits.messages.visitor,
       spend: limits.messages.spend,
+      "month-spend": limits.messages.monthSpend,
       "ip-spend": limits.messages.ipSpend,
       "visitor-spend": limits.messages.visitorSpend,
     };

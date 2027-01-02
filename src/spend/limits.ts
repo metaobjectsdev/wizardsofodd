@@ -21,6 +21,7 @@ export interface LimitMessages {
   ip: string;
   visitor: string;
   spend: string;
+  monthSpend: string;
   ipSpend: string;
   visitorSpend: string;
   tripped: string;
@@ -107,6 +108,7 @@ export function parseLimits(rows: readonly Limit[]): SpendLimits | null {
       ip: checked.questionsPerAddress.message,
       visitor: checked.questionsPerVisitor.message,
       spend: checked.moneyPerDay.message,
+      monthSpend: checked.moneyPerMonth.message,
       ipSpend: checked.moneyPerAddress.message,
       visitorSpend: checked.moneyPerVisitor.message,
       tripped: checked.moneyPerHour.message,
@@ -116,5 +118,10 @@ export function parseLimits(rows: readonly Limit[]): SpendLimits | null {
 }
 
 export async function readLimits(db: Db): Promise<SpendLimits | null> {
-  return parseLimits(await db.select().from(schema.limits));
+  try {
+    return parseLimits(await db.select().from(schema.limits));
+  } catch (err) {
+    console.error("[spend] could not read usage_limit; failing closed", err);
+    return null;
+  }
 }

@@ -188,6 +188,41 @@ describe("pricing", () => {
     expect(await healthRes.json()).toEqual({ state: "killed" });
   });
 
+  it("fails closed and reports a health fault when the database cannot be read", async () => {
+    const calls = mockAnthropic();
+    const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const brokenDb = {
+      prepare() {
+        throw new Error("no such table: usage_limit");
+      },
+      batch() {
+        throw new Error("no such table: usage_limit");
+      },
+    } as unknown as D1Database;
+    const ctx = { waitUntil() {}, passThroughOnException() {}, props: {} } as unknown as ExecutionContext;
+    const askRes = await worker.fetch(
+      new Request(URL_COUNCIL, {
+        method: "POST",
+        headers: { "content-type": "application/json", "cf-connecting-ip": IP },
+        body: JSON.stringify({ question: "why?", cfTurnstileToken: "tok" }),
+      }),
+      { ...env, DB: brokenDb } as Env,
+      ctx,
+    );
+    expect(askRes.status).toBe(429);
+    expect(await askRes.json()).toEqual({ error: "The Guild has closed its doors for now." });
+    expect(calls).toHaveLength(0);
+
+    const healthRes = await worker.fetch(
+      new Request("https://wizardsofodd.com/api/health/spend"),
+      { ...env, DB: brokenDb } as Env,
+      ctx,
+    );
+    expect(healthRes.status).toBe(503);
+    expect(await healthRes.json()).toEqual({ state: "fault" });
+    expect(errSpy).toHaveBeenCalledTimes(2);
+  });
+
   it("enforces the updated value and message when a Limit row changes", async () => {
     const calls = mockAnthropic();
     await db
@@ -216,7 +251,7 @@ describe("admission is atomic", () => {
     ["address count", { councilsPerIpPerDay: 3 }, (i: number) => ({ ipHash: "h", visitorId: `v${i}` }), "ip"],
     ["visitor count", { councilsPerVisitorPerDay: 3 }, (i: number) => ({ ipHash: `h${i}`, visitorId: "v" }), "visitor"],
     ["daily dollars", { dailyCapMicroUsd: 3 * 360_000 }, strangers, "spend"],
-    ["monthly dollars", { monthlyCapMicroUsd: 3 * 360_000 }, strangers, "spend"],
+    ["monthly dollars", { monthlyCapMicroUsd: 3 * 360_000 }, strangers, "month-spend"],
   ] as const)("lets no extra question past the %s in a burst", async (_name, override, who, reason) => {
     const results = await burst(12, { ...LOOSE, ...override }, who);
     expect(admitted(results)).toBe(3);
@@ -256,7 +291,7 @@ describe("admission is atomic", () => {
     await seed({ day: "2026-05-02", spentMicroUsd: 19 * USD, reservedMicroUsd: 5 * USD });
     await seed({ day: "2026-04-30", spentMicroUsd: 50 * USD });
     const args = { ipHash: "h", visitorId: "v", limits: LIMITS, now };
-    expect(await admitCouncil(db, { ...args, reserveMicroUsd: 1 * USD + 1 })).toBe("spend");
+    expect(await admitCouncil(db, { ...args, reserveMicroUsd: 1 * USD + 1 })).toBe("month-spend");
     expect(await admitCouncil(db, { ...args, reserveMicroUsd: 1 * USD })).toMatchObject({ day: "2026-05-20" });
   });
 
@@ -679,14 +714,28 @@ describe("every limit at its exact edge", () => {
     expect(await next.json()).toEqual({ error: LIMITS.messages.spend });
   });
 
-  it("moneyPerMonth: exact monthly cap passes, 1 micro-USD over is refused", async () => {
+  it("moneyPerMonth: exact monthly cap passes, 1 micro-USD over is refused and shows moneyPerMonth message", async () => {
     const now = Date.UTC(2026, 4, 20, 12);
     const reserve = councilReserveMicroUsd(1);
     await seed({ day: "2026-05-01", scope: "all", spentMicroUsd: LIMITS.monthlyCapMicroUsd - reserve });
-    expect(await admitCouncil(db, { ipHash: "m1", visitorId: "mv1", reserveMicroUsd: reserve + 1, limits: LIMITS, now })).toBe("spend");
+    expect(await admitCouncil(db, { ipHash: "m1", visitorId: "mv1", reserveMicroUsd: reserve + 1, limits: LIMITS, now })).toBe("month-spend");
     expect(await admitCouncil(db, { ipHash: "m2", visitorId: "mv2", reserveMicroUsd: reserve, limits: LIMITS, now })).toMatchObject({
       day: "2026-05-20",
     });
+
+    // End-to-end: a visitor stopped by the monthly cap (while today is well under the daily cap)
+    // reads moneyPerMonth's own message, not moneyPerDay's.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(now);
+    const calls = mockAnthropic();
+    const monthlyMsg = "The Guild has used all its candles for the month.";
+    await db.update(limitRows).set({ message: monthlyMsg }).where(eq(limitRows.code, "moneyPerMonth"));
+    await db.delete(spendLedgers);
+    await seed({ day: "2026-05-01", scope: "all", spentMicroUsd: LIMITS.monthlyCapMicroUsd });
+    const res = await ask({ wizardIds: ["pib"] }, { "cf-connecting-ip": "198.51.100.35" });
+    expect(res.status).toBe(429);
+    expect(await res.json()).toEqual({ error: monthlyMsg });
+    expect(calls).toHaveLength(0);
   });
 
   it("moneyPerVisitor: 1 micro-USD below cap passes, at cap is refused", async () => {

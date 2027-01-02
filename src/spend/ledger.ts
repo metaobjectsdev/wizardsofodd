@@ -28,7 +28,7 @@ export interface Admission {
   reservedMicroUsd: number;
 }
 
-export type RefusalReason = "global" | "visitor" | "ip" | "visitor-spend" | "ip-spend" | "spend";
+export type RefusalReason = "global" | "visitor" | "ip" | "visitor-spend" | "ip-spend" | "spend" | "month-spend";
 
 export interface AdmitArgs {
   ipHash: string;
@@ -125,16 +125,20 @@ export async function admitCouncil(db: Db, args: AdmitArgs): Promise<Admission |
     .from(spendLedgers)
     .where(and(eq(spendLedgers.day, day), inArray(spendLedgers.scope, scopes)));
   const row = (scope: string) => rows.find((r) => r.scope === scope);
+  const site = row(SITE_SCOPE);
   const ip = row(ipScope(args.ipHash));
   const visitor = row(visitorScope(args.visitorId));
   const atCap = (r: typeof ip, cap: number) =>
     (r?.spentMicroUsd ?? 0) + (r?.reservedMicroUsd ?? 0) >= cap;
-  if ((row(SITE_SCOPE)?.councils ?? 0) >= limits.councilsPerDay) return "global";
+  if ((site?.councils ?? 0) >= limits.councilsPerDay) return "global";
   if ((ip?.councils ?? 0) >= limits.councilsPerIpPerDay) return "ip";
   if ((visitor?.councils ?? 0) >= limits.councilsPerVisitorPerDay) return "visitor";
   if (atCap(ip, limits.ipDailyCapMicroUsd)) return "ip-spend";
   if (atCap(visitor, limits.visitorDailyCapMicroUsd)) return "visitor-spend";
-  return "spend";
+  if ((site?.spentMicroUsd ?? 0) + (site?.reservedMicroUsd ?? 0) + reserveMicroUsd > limits.dailyCapMicroUsd) {
+    return "spend";
+  }
+  return "month-spend";
 }
 
 /** Spend per limit after a charge, for the meter to compare against the caps. */
