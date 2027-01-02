@@ -26,5 +26,5 @@ export const TURNSTILE_TIMEOUT_MS = 10_000;
 /** Total time (ms) a council may keep running after the visitor leaves, stopping 5s before Cloudflare's 30s waitUntil limit so cost, status, and reservation still settle. */
 export const DETACHED_COUNCIL_TIMEOUT_MS = 25_000;
 
-/** Minimum remaining detached time (ms) needed to start another wizard so both that wizard and the Clerk's verdict still fit before DETACHED_COUNCIL_TIMEOUT_MS. */
+/** Minimum remaining detached time (ms) needed to start another wizard so both that wizard and the Clerk's verdict still fit before DETACHED_COUNCIL_TIMEOUT_MS (with today's models a wizard takes about 4s, the verdict about 5s, and a whole council about 16s). */
 export const DETACHED_WIZARD_MIN_REMAINING_MS = 15_000;
