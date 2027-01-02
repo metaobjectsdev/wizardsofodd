@@ -1,6 +1,10 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { renderHook, act } from "@testing-library/react";
-import { useCouncilStream } from "../../src/web/hooks/useCouncilStream";
+import {
+  useCouncilStream,
+  RECOVERY_MAX_WAIT_MS,
+  RECOVERY_POLL_INTERVAL_MS,
+} from "../../src/web/hooks/useCouncilStream";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -71,7 +75,7 @@ describe("useCouncilStream.start", () => {
     expect(result.current.state.errorMessage).toBe("The tower went dark: Council failed: HTTP 502");
   });
 
-  it("clears an unfinished draft and surfaces a stream error when EOF arrives without done", async () => {
+  it("clears an unfinished draft and surfaces a stream error when EOF arrives without done and the saved council errored", async () => {
     const wire =
       'event: council\ndata: {"id":"abc12xyz"}\n\n' +
       'event: wizard_delta\ndata: {"wizardId":"grumbel","wizardName":"Grumbel","delta":"half-written"}\n\n';
@@ -83,15 +87,16 @@ describe("useCouncilStream.start", () => {
       if (url === "/api/council") {
         return new Response(body, { status: 200, headers: { "content-type": "text/event-stream" } });
       }
-      // Saved council exists but has no verdict yet.
+      // Saved council already marked error on server -> stops immediately without polling.
       return new Response(
-        JSON.stringify({ council: { id: "abc12xyz", question: "q?", status: "partial", createdAt: 1 }, turns: [] }),
+        JSON.stringify({ council: { id: "abc12xyz", question: "q?", status: "error", createdAt: 1 }, turns: [] }),
         { status: 200, headers: { "content-type": "application/json" } },
       );
     });
     const { result } = renderHook(() => useCouncilStream());
     await act(async () => { await result.current.start("q?", "tok"); });
     expect(result.current.state.status).toBe("error");
+    expect(result.current.state.recovering).toBe(false);
     expect(result.current.state.slug).toBe("abc12xyz");
     expect(result.current.state.draft).toBeNull();
     expect(result.current.state.wizardTurns).toEqual([]);
@@ -259,7 +264,74 @@ describe("useCouncilStream.start", () => {
     expect(fetchSpy.mock.calls.map(([u]) => String(u))).toEqual(["/api/council", "/c/silent99.json"]);
   });
 
-  it("reports what happened and keeps the slug for linking when a silent connection has no saved verdict", async () => {
+  it("polls the saved council every 5 seconds while still unfinished and recovers the verdict when it lands", async () => {
+    vi.useFakeTimers();
+    const enc = new TextEncoder();
+    let polls = 0;
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url === "/api/council") {
+        const body = new ReadableStream<Uint8Array>({
+          start(c) {
+            c.enqueue(enc.encode('event: council\ndata: {"id":"poll1234"}\n\n'));
+            c.close(); // Cut connection right away while server is still writing verdict.
+          },
+        });
+        return new Response(body, { status: 200, headers: { "content-type": "text/event-stream" } });
+      }
+      polls += 1;
+      if (polls < 3) {
+        return new Response(
+          JSON.stringify({ council: { id: "poll1234", question: "q?", status: "partial", createdAt: 1 }, turns: [] }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      return new Response(
+        JSON.stringify({
+          council: {
+            id: "poll1234",
+            question: "q?",
+            status: "complete",
+            verdictStance: "yes",
+            verdictConfidence: 0.85,
+            verdictMarkdown: "Arrived on poll 3.",
+            verdictEvidenceQuality: "mixed",
+            dissents: [],
+            createdAt: 1,
+            completedAt: 2,
+          },
+          turns: [],
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    });
+
+    const { result } = renderHook(() => useCouncilStream());
+    let done!: Promise<void>;
+    act(() => {
+      done = result.current.start("q?", "tok");
+    });
+
+    // After initial poll returns partial, UI enters recovering state (still listening).
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    expect(result.current.state.recovering).toBe(true);
+    expect(result.current.state.status).toBe("streaming");
+
+    // Advance 2 poll intervals (10s) -> poll #3 returns complete with verdict.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(RECOVERY_POLL_INTERVAL_MS);
+      await vi.advanceTimersByTimeAsync(RECOVERY_POLL_INTERVAL_MS);
+      await done;
+    });
+
+    expect(polls).toBe(3);
+    expect(result.current.state.recovering).toBe(false);
+    expect(result.current.state.status).toBe("complete");
+    expect(result.current.state.verdict?.takeMarkdown).toBe("Arrived on poll 3.");
+    expect(fetchSpy.mock.calls.filter(([u]) => String(u) === "/api/council")).toHaveLength(1);
+  });
+
+  it("polls every 5 seconds for at most 60 seconds when silent and unfinished, then reports error and keeps slug for linking", async () => {
     vi.useFakeTimers();
     const enc = new TextEncoder();
     const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
@@ -283,14 +355,26 @@ describe("useCouncilStream.start", () => {
     act(() => {
       done = result.current.start("q?", "tok");
     });
+    // First 20s of silence triggers recovery; then up to 60s of 5s polling.
     await act(async () => {
       await vi.advanceTimersByTimeAsync(20_000);
+    });
+    expect(result.current.state.recovering).toBe(true);
+
+    await act(async () => {
+      for (let t = 0; t < RECOVERY_MAX_WAIT_MS; t += RECOVERY_POLL_INTERVAL_MS) {
+        await vi.advanceTimersByTimeAsync(RECOVERY_POLL_INTERVAL_MS);
+      }
       await done;
     });
 
+    expect(result.current.state.recovering).toBe(false);
     expect(result.current.state.status).toBe("error");
     expect(result.current.state.slug).toBe("silent88");
     expect(result.current.state.errorMessage).toMatch(/quiet/i);
-    expect(fetchSpy.mock.calls.map(([u]) => String(u))).toEqual(["/api/council", "/c/silent88.json"]);
+    // Exactly 1 POST /api/council (never a second council/payment) + multiple read-only GETs.
+    expect(fetchSpy.mock.calls.filter(([u]) => String(u) === "/api/council")).toHaveLength(1);
+    const polls = fetchSpy.mock.calls.filter(([u]) => String(u) === "/c/silent88.json");
+    expect(polls.length).toBeGreaterThanOrEqual(12);
   });
 });

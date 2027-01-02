@@ -106,6 +106,10 @@ function buildRequestBody<T>(params: CompleteStructuredParams<T>, stream: boolea
       name: params.toolName,
       description: params.toolDescription ?? "Emit the structured response for this turn.",
       input_schema: inputSchema,
+      // Fine-grained tool streaming delivers input_json_delta fragments as Claude
+      // writes them instead of buffering each parameter server-side until complete.
+      // Only set on streamed requests; accumulated JSON is still parsed & Zod-checked.
+      ...(stream ? { eager_input_streaming: true } : {}),
     }],
     tool_choice: { type: "tool", name: params.toolName },
     ...(stream ? { stream: true } : {}),

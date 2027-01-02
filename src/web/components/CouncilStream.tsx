@@ -68,13 +68,13 @@ export function CouncilStream({ state, question, roster }: Props) {
   const spoken = new Set(state.wizardTurns.map((t) => t.wizardId));
   const activeId = state.draft?.wizardId ?? null;
   const pending =
-    streaming && roster
+    streaming && !state.recovering && roster
       ? WIZARDS.filter((w) => roster.includes(w.id) && !spoken.has(w.id) && w.id !== activeId)
       : [];
   const thinking = activeId === null ? pending[0] : undefined;
   const waiting = activeId === null ? pending.slice(1) : pending;
   const clerkAtWork =
-    streaming && state.verdict === null && activeId === null && pending.length === 0 && state.wizardTurns.length > 0;
+    streaming && !state.recovering && state.verdict === null && activeId === null && pending.length === 0 && state.wizardTurns.length > 0;
 
   return (
     <section className={`council${streaming ? " council-live" : ""}`} aria-label="The Guild speaks" ref={sectionRef}>
@@ -105,6 +105,15 @@ export function CouncilStream({ state, question, roster }: Props) {
       ))}
 
       {state.draft ? <StreamingWizardCard draft={state.draft} /> : null}
+
+      {state.recovering ? (
+        <article className="card card-thinking card-recovering" role="status">
+          <p>
+            The stream paused — still listening for the saved council…
+            <Twinkle />
+          </p>
+        </article>
+      ) : null}
 
       {thinking ? (
         <article className="card card-thinking" aria-label={`${thinking.name} is thinking`}>

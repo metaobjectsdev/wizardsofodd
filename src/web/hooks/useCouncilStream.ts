@@ -1,11 +1,11 @@
-import { useCallback, useReducer } from "react";
+import { useCallback, useEffect, useReducer, useRef } from "react";
 import { parseSseStream, SseIdleTimeoutError } from "../lib/sse-parser";
 
 import type { VerdictOutput } from "../../db/generated/VerdictOutput";
 import type { CouncilRequest } from "../../db/generated/CouncilRequest";
 import type { WizardFramePayload } from "../../db/generated/WizardFramePayload";
 import type { ErrorFramePayload } from "../../db/generated/ErrorFramePayload";
-import { CouncilStatusEnum, type SharedCouncil } from "../../db/generated/SharedCouncil";
+import { CouncilStatusEnum, type CouncilStatus, type SharedCouncil } from "../../db/generated/SharedCouncil";
 import { KindEnum, type SharedTurn } from "../../db/generated/SharedTurn";
 import { COUNCIL_EVENTS, toCouncilFrame, type CouncilFrame } from "../generated/council-frames";
 
@@ -15,6 +15,12 @@ export type Verdict = VerdictOutput;
 
 /** How long (ms) the client waits with zero incoming bytes before checking the saved council. */
 export const SSE_IDLE_TIMEOUT_MS = 20_000;
+
+/** How often (ms) the client re-checks the saved council while it is still unfinished on the server. */
+export const RECOVERY_POLL_INTERVAL_MS = 5_000;
+
+/** Maximum total time (ms) the client keeps checking an unfinished saved council before stopping with a link. */
+export const RECOVERY_MAX_WAIT_MS = 60_000;
 
 /** One council turn as the UI renders it: a `wizard` or `error` frame's payload, tagged by its frame's event. */
 export type WizardTurn =
@@ -42,6 +48,8 @@ export interface StreamState {
   slug: string | null;
   wizardTurns: WizardTurn[];
   draft: StreamingDraft | null;
+  /** True while polling GET /c/:slug.json after a broken or silent stream to pick up the saved verdict. */
+  recovering: boolean;
   verdict: Verdict | null;
   errorMessage: string | null;
 }
@@ -51,23 +59,34 @@ export const initialState: StreamState = {
   slug: null,
   wizardTurns: [],
   draft: null,
+  recovering: false,
   verdict: null,
   errorMessage: null,
 };
 
 export type StreamAction =
   | { type: "frame"; frame: CouncilFrame }
+  | { type: "recovering"; wizardTurns?: WizardTurn[] }
   | { type: "recovered"; wizardTurns: WizardTurn[]; verdict: Verdict }
   | { type: "streamError"; message: string; wizardTurns?: WizardTurn[] }
   | { type: "reset" };
 
 export function reducer(state: StreamState, action: StreamAction): StreamState {
   if (action.type === "reset") return initialState;
+  if (action.type === "recovering") {
+    return {
+      ...state,
+      draft: null,
+      recovering: true,
+      ...(action.wizardTurns ? { wizardTurns: action.wizardTurns } : {}),
+    };
+  }
   if (action.type === "recovered") {
     return {
       ...state,
       status: STREAM_STATUS.complete,
       draft: null,
+      recovering: false,
       wizardTurns: action.wizardTurns,
       verdict: action.verdict,
       errorMessage: null,
@@ -78,6 +97,7 @@ export function reducer(state: StreamState, action: StreamAction): StreamState {
       ...state,
       status: STREAM_STATUS.error,
       draft: null,
+      recovering: false,
       ...(action.wizardTurns ? { wizardTurns: action.wizardTurns } : {}),
       errorMessage: action.message,
     };
@@ -87,7 +107,7 @@ export function reducer(state: StreamState, action: StreamAction): StreamState {
   const frame = action.frame;
   switch (frame.event) {
     case COUNCIL_EVENTS.council:
-      return { ...state, status: STREAM_STATUS.streaming, slug: frame.data.id, draft: null };
+      return { ...state, status: STREAM_STATUS.streaming, slug: frame.data.id, draft: null, recovering: false };
     case COUNCIL_EVENTS.wizard_delta: {
       if (state.slug === null) return state;
       const { wizardId, wizardName, delta } = frame.data;
@@ -123,7 +143,7 @@ export function reducer(state: StreamState, action: StreamAction): StreamState {
       return { ...state, draft: null, verdict: frame.data.verdict };
     }
     case COUNCIL_EVENTS.done:
-      return { ...state, status: STREAM_STATUS.complete, draft: null };
+      return { ...state, status: STREAM_STATUS.complete, draft: null, recovering: false };
     default: {
       // Exhaustiveness check — if a new event is added to the codegen'd union
       // without a reducer case, TS flags this branch.
@@ -213,42 +233,84 @@ function toSavedVerdict(c: Partial<SharedCouncil> & Record<string, unknown>): Ve
   };
 }
 
+interface SavedCouncilLookup {
+  status: CouncilStatus | null;
+  turns?: WizardTurn[];
+  verdict: Verdict | null;
+}
+
 /**
  * Read-only lookup of the already-saved council (`GET /c/:slug.json`). Never
  * starts a second council or triggers a second payment.
  */
-async function fetchSavedCouncil(slug: string): Promise<{ turns?: WizardTurn[]; verdict: Verdict | null }> {
+async function fetchSavedCouncil(slug: string): Promise<SavedCouncilLookup> {
   try {
     const res = await fetch(`/c/${encodeURIComponent(slug)}.json`);
-    if (!res.ok) return { verdict: null };
+    if (!res.ok) return { status: null, verdict: null };
     const data = (await res.json()) as SharedCouncilResponse;
     const turns = Array.isArray(data.turns)
       ? data.turns.map(toSavedWizardTurn).filter((t): t is WizardTurn => t !== null)
       : undefined;
+    const rawStatus = data.council?.status;
+    const status =
+      typeof rawStatus === "string" && CouncilStatusEnum.safeParse(rawStatus).success
+        ? (rawStatus as CouncilStatus)
+        : null;
     const verdict = data.council ? toSavedVerdict(data.council) : null;
-    return { ...(turns && turns.length > 0 ? { turns } : {}), verdict };
+    return { status, ...(turns && turns.length > 0 ? { turns } : {}), verdict };
   } catch {
-    return { verdict: null };
+    return { status: null, verdict: null };
   }
 }
 
 export interface UseCouncilStreamOptions {
   /** Override the idle silence timeout (defaults to SSE_IDLE_TIMEOUT_MS = 20s). */
   idleTimeoutMs?: number;
+  /** Override saved-council recovery poll interval (defaults to RECOVERY_POLL_INTERVAL_MS = 5s). */
+  recoveryPollIntervalMs?: number;
+  /** Override max saved-council recovery duration (defaults to RECOVERY_MAX_WAIT_MS = 60s). */
+  recoveryMaxWaitMs?: number;
 }
 
 export function useCouncilStream(options: UseCouncilStreamOptions = {}) {
   const idleTimeoutMs = options.idleTimeoutMs ?? SSE_IDLE_TIMEOUT_MS;
+  const pollIntervalMs = options.recoveryPollIntervalMs ?? RECOVERY_POLL_INTERVAL_MS;
+  const maxRecoveryMs = options.recoveryMaxWaitMs ?? RECOVERY_MAX_WAIT_MS;
   const [state, dispatch] = useReducer(reducer, initialState);
+  const runIdRef = useRef(0);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      runIdRef.current += 1;
+    };
+  }, []);
 
   const start = useCallback(async (question: string, turnstileToken: string, wizardIds?: string[]) => {
+    const myRunId = ++runIdRef.current;
+    const isStale = () => !mountedRef.current || runIdRef.current !== myRunId;
+
     dispatch({ type: "reset" });
     let activeSlug: string | null = null;
     const controller = new AbortController();
 
     const recoverOrReport = async (reason: string) => {
-      if (activeSlug !== null) {
+      if (isStale()) return;
+      if (activeSlug === null) {
+        dispatch({ type: "streamError", message: reason });
+        return;
+      }
+
+      const deadline = Date.now() + maxRecoveryMs;
+      let latestTurns: WizardTurn[] | undefined;
+
+      while (!isStale()) {
         const saved = await fetchSavedCouncil(activeSlug);
+        if (isStale()) return;
+        if (saved.turns) latestTurns = saved.turns;
+
         if (saved.verdict !== null) {
           dispatch({
             type: "recovered",
@@ -257,14 +319,32 @@ export function useCouncilStream(options: UseCouncilStreamOptions = {}) {
           });
           return;
         }
+        // If the server already marked the council failed, stop polling right away.
+        if (saved.status === CouncilStatusEnum.enum.error) {
+          dispatch({
+            type: "streamError",
+            message: reason,
+            ...(latestTurns ? { wizardTurns: latestTurns } : {}),
+          });
+          return;
+        }
+
+        const remainingMs = deadline - Date.now();
+        if (remainingMs <= 0) break;
+
         dispatch({
-          type: "streamError",
-          message: reason,
-          ...(saved.turns ? { wizardTurns: saved.turns } : {}),
+          type: "recovering",
+          ...(latestTurns ? { wizardTurns: latestTurns } : {}),
         });
-        return;
+        await new Promise<void>((resolve) => setTimeout(resolve, Math.min(pollIntervalMs, remainingMs)));
       }
-      dispatch({ type: "streamError", message: reason });
+
+      if (isStale()) return;
+      dispatch({
+        type: "streamError",
+        message: reason,
+        ...(latestTurns ? { wizardTurns: latestTurns } : {}),
+      });
     };
 
     try {
@@ -276,6 +356,7 @@ export function useCouncilStream(options: UseCouncilStreamOptions = {}) {
         body: JSON.stringify(payload),
         signal: controller.signal,
       });
+      if (isStale()) return;
       if (!res.ok || !res.body) {
         dispatch({ type: "streamError", message: await refusalMessage(res) });
         return;
@@ -285,6 +366,7 @@ export function useCouncilStream(options: UseCouncilStreamOptions = {}) {
         idleTimeoutMs,
         onIdleTimeout: () => controller.abort(),
       })) {
+        if (isStale()) return;
         const frame = toCouncilFrame(raw);
         if (frame === null) continue; // forward-compat: skip unknown events
         if (frame.event === COUNCIL_EVENTS.council) activeSlug = frame.data.id;
@@ -301,7 +383,7 @@ export function useCouncilStream(options: UseCouncilStreamOptions = {}) {
         await recoverOrReport(`The tower went dark: ${(err as Error).message ?? "Stream failed"}`);
       }
     }
-  }, [idleTimeoutMs]);
+  }, [idleTimeoutMs, pollIntervalMs, maxRecoveryMs]);
 
   return { state, start };
 }

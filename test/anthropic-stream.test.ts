@@ -115,8 +115,15 @@ describe("streamStructured + streamEmitWizardTake", () => {
     };
 
     let sentStreamFlag: unknown;
+    let sentEagerFlag: unknown;
+    let syncEagerFlag: unknown;
     const streamFetch: typeof fetch = async (_url, init) => {
-      sentStreamFlag = (JSON.parse(String(init?.body ?? "{}")) as { stream?: unknown }).stream;
+      const parsed = JSON.parse(String(init?.body ?? "{}")) as {
+        stream?: unknown;
+        tools?: Array<{ eager_input_streaming?: unknown }>;
+      };
+      sentStreamFlag = parsed.stream;
+      sentEagerFlag = parsed.tools?.[0]?.eager_input_streaming;
       return buildAnthropicSseResponse({
         chunkSize: 5,
         startUsage: {
@@ -129,14 +136,19 @@ describe("streamStructured + streamEmitWizardTake", () => {
       });
     };
 
-    const syncFetch: typeof fetch = async () =>
-      new Response(
+    const syncFetch: typeof fetch = async (_url, init) => {
+      const parsed = JSON.parse(String(init?.body ?? "{}")) as {
+        tools?: Array<{ eager_input_streaming?: unknown }>;
+      };
+      syncEagerFlag = parsed.tools?.[0]?.eager_input_streaming;
+      return new Response(
         JSON.stringify({
           content: [{ type: "tool_use", name: "emit_wizard_take", input: VALID_TAKE }],
           usage: fullUsage,
         }),
         { status: 200, headers: { "content-type": "application/json" } },
       );
+    };
 
     const deltas: string[] = [];
     let streamedResult: WizardOutputType | null = null;
@@ -165,6 +177,8 @@ describe("streamStructured + streamEmitWizardTake", () => {
     });
 
     expect(sentStreamFlag).toBe(true);
+    expect(sentEagerFlag).toBe(true);
+    expect(syncEagerFlag).toBeUndefined();
     expect(deltas.length).toBeGreaterThan(3);
     expect(deltas.join("")).toBe(VALID_TAKE.takeMarkdown);
     expect(streamedResult).toEqual(syncResult);
@@ -559,5 +573,59 @@ describe("streamStructured + streamEmitWizardTake", () => {
       expect(usages, `mode=${mode}`).toEqual([null]);
       vi.useRealTimers();
     }
+  });
+
+  it("treats cut-off / invalid JSON under eager_input_streaming as MalformedToolCallError and retries once", async () => {
+    let calls = 0;
+    const usages: Array<AnthropicUsage | null> = [];
+    const fetchImpl: typeof fetch = async (_url, init) => {
+      calls += 1;
+      const req = JSON.parse(String(init?.body ?? "{}")) as {
+        stream?: boolean;
+        tools?: Array<{ eager_input_streaming?: boolean }>;
+      };
+      if (calls === 1) {
+        expect(req.stream).toBe(true);
+        expect(req.tools?.[0]?.eager_input_streaming).toBe(true);
+        // Simulate max_tokens cutting off unvalidated JSON mid-string under eager_input_streaming.
+        return buildAnthropicSseResponse({
+          json: '{"stance":"supports","takeMarkdown":"Cut off mid-sent',
+          chunkSize: 10,
+          startUsage: { input_tokens: 1100, output_tokens: 1 },
+          deltaUsage: { output_tokens: 1024 },
+        });
+      }
+      // Retry runs non-streaming without eager_input_streaming and succeeds cleanly.
+      expect(req.stream).toBeUndefined();
+      expect(req.tools?.[0]?.eager_input_streaming).toBeUndefined();
+      return new Response(
+        JSON.stringify({
+          content: [{ type: "tool_use", name: "emit_wizard_take", input: VALID_TAKE }],
+          usage: { input_tokens: 1200, output_tokens: 210 },
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    };
+
+    const deltas: string[] = [];
+    let finalTake: WizardOutputType | null = null;
+    for await (const ev of toolcalls.streamEmitWizardTake({
+      apiKey: "k",
+      system: "s",
+      messages: [{ role: "user", content: "q" }],
+      streamField: WizardOutput.takeMarkdown.name,
+      fetchImpl,
+      onUsage: async (_m, u) => { usages.push(u); },
+    })) {
+      if (ev.type === "delta") deltas.push(ev.delta);
+      else finalTake = ev.value;
+    }
+
+    expect(calls).toBe(2);
+    expect(deltas.join("")).toBe("Cut off mid-sent");
+    expect(finalTake).toEqual(VALID_TAKE);
+    expect(usages).toHaveLength(2);
+    expect(usages[0]).toMatchObject({ input_tokens: 1100, output_tokens: 1024 });
+    expect(usages[1]).toMatchObject({ input_tokens: 1200, output_tokens: 210 });
   });
 });

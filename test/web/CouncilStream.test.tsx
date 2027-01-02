@@ -7,6 +7,7 @@ const base: StreamState = {
   status: "complete", slug: "abc",
   wizardTurns: [{ kind: "wizard", wizardId: "grumbel", wizardName: "Grumbel", take: { stance: "supports", takeMarkdown: "a take", oneLineSummary: "t", confidence: 0.5, keyClaims: [] } }],
   draft: null,
+  recovering: false,
   verdict: { stance: "yes", confidence: 1, takeMarkdown: "the verdict", dissents: [], evidenceQuality: "thin" },
   errorMessage: null,
 };
@@ -82,6 +83,7 @@ describe("CouncilStream", () => {
       slug: "abc",
       wizardTurns: [],
       draft: null,
+      recovering: false,
       verdict: null,
       errorMessage: null,
     };
@@ -150,5 +152,16 @@ describe("CouncilStream", () => {
     expect(container.querySelector(".card-wizard.card-settled")).toBeTruthy();
     expect(container.querySelector('.sr-only[aria-live="polite"]')?.textContent).toContain("Finished validated take.");
     expect(scrollIntoView).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows a 'still listening' card while polling the saved council after a pause", () => {
+    const { container } = render(
+      <CouncilStream
+        state={{ ...base, status: "streaming", verdict: null, recovering: true }}
+        roster={["grumbel"]}
+      />,
+    );
+    expect(container.querySelector(".card-recovering")?.textContent).toMatch(/still listening/i);
+    expect(container.querySelector(".card-clerk")).toBeNull();
   });
 });
