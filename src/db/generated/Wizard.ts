@@ -52,6 +52,7 @@ export const WizardInsertSchema = z.object({
  */
 export const Wizard = {
   $entity: "Wizard",
+  $fullName: "wizardsofodd::Wizard",
   id: {
     name: "id",
     label: "Id",

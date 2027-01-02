@@ -20,6 +20,7 @@ export const CouncilFramePayloadInsertSchema = z.object({
  */
 export const CouncilFramePayload = {
   $entity: "CouncilFramePayload",
+  $fullName: "wizardsofodd::CouncilFramePayload",
   id: {
     name: "id",
     label: "Id",

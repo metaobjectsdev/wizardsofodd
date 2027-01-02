@@ -4,7 +4,10 @@
 export const CouncilNames = {
   type: "object",
   subType: "entity",
+  /** Short name: unique inside its package; what the object manager takes. */
   name: "Council",
+  /** Full name: package and name, unique in the whole model; what timers, logs and loader lookups take. */
+  fullName: "wizardsofodd::Council",
   sources: {
     primary: { type: "source", subType: "rdb", kind: "table", table: "councils" },
   },

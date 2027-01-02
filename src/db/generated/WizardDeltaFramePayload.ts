@@ -24,6 +24,7 @@ export const WizardDeltaFramePayloadInsertSchema = z.object({
  */
 export const WizardDeltaFramePayload = {
   $entity: "WizardDeltaFramePayload",
+  $fullName: "wizardsofodd::WizardDeltaFramePayload",
   wizardId: {
     name: "wizardId",
     label: "Wizard Id",

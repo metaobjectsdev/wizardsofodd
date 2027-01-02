@@ -22,14 +22,17 @@ A single Cloudflare Worker handles everything:
         │   │ • SPA bundle    │    │  POST /api/council  (SSE)│    │
         │   │ • styles.css    │    │  GET  /c/:slug  (SSR)    │    │
         │   │ • portraits/    │    │  GET  /c/:slug.json      │    │
+        │   │                 │    │  GET  /timers            │    │
+        │   │                 │    │  GET  /timers/page       │    │
         │   │                 │    │  GET  /version.json      │    │
         │   └─────────────────┘    └──────────────────────────┘    │
         │           ▲                          │                   │
         │           │                          ▼                   │
         │   ┌─ run_worker_first ──────────────────────────────┐    │
-        │   │  Routes /api/*, /c/* and /version.json          │    │
-        │   │  to the Worker first; everything else is        │    │
-        │   │  static; unknown paths return 404 (404.html).   │    │
+        │   │  Routes /api/*, /c/*, /timers, /timers/page     │    │
+        │   │  and /version.json to the Worker first;         │    │
+        │   │  everything else is static; unknown paths       │    │
+        │   │  return 404 (404.html).                         │    │
         │   └────────────────────────────────────────────────┘    │
         │                                                          │
         │     Bindings:                                            │
@@ -45,6 +48,7 @@ A single Cloudflare Worker handles everything:
         │       SEARCH_URL (optional)                              │
         │       CF_ACCESS_CLIENT_ID, CF_ACCESS_CLIENT_SECRET       │
         │       SEARCH_API_TOKEN (optional)                        │
+        │       TIMERS_KEY (optional)                              │
         │                                                          │
         └─────────────────────┬────────────────────────────────────┘
                               │
@@ -149,6 +153,13 @@ D1 and KV answer. It returns 200 with
 `GET /version.json` serves the build stamp that `vite build` writes to `public/version.json`
 (`src/handlers/version.ts`, `src/config/version-file.ts`). It is answered by the Worker, not by
 static assets, so it can send `Cache-Control: no-store`.
+
+`GET /timers` and `GET /timers/page` mount the shipped MetaObjects call-timers read address
+and timings page (`@metaobjectsdev/runtime-ts/hono`). Both stay unregistered (404) when the
+`TIMERS_KEY` Worker secret is unset or empty; when set, `GET /timers` requires
+`Authorization: Bearer <TIMERS_KEY>` (answering 404 otherwise) and `GET /timers/page` serves
+the self-contained key-entry page with its own strict SHA-256 CSP. See
+[runbook § Call timings](./runbook.md#call-timings).
 
 ## Frontend (src/web/)
 

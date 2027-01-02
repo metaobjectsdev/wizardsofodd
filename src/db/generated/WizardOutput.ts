@@ -34,6 +34,7 @@ export const WizardOutputInsertSchema = z.object({
  */
 export const WizardOutput = {
   $entity: "WizardOutput",
+  $fullName: "wizardsofodd::WizardOutput",
   stance: {
     name: "stance",
     label: "Stance",

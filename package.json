@@ -26,11 +26,11 @@
     "demo:drift": "meta verify --templates --codegen --prompts data/templates"
   },
   "dependencies": {
-    "@metaobjectsdev/cli": "1.4.0",
-    "@metaobjectsdev/codegen-ts": "1.4.0",
-    "@metaobjectsdev/render": "1.4.0",
-    "@metaobjectsdev/runtime-ts": "1.4.0",
-    "@metaobjectsdev/sdk": "1.4.0",
+    "@metaobjectsdev/cli": "1.4.1",
+    "@metaobjectsdev/codegen-ts": "1.4.1",
+    "@metaobjectsdev/render": "1.4.1",
+    "@metaobjectsdev/runtime-ts": "1.4.1",
+    "@metaobjectsdev/sdk": "1.4.1",
     "drizzle-orm": "^0.45.2",
     "drizzle-zod": "^0.8.3",
     "hono": "^4.13.18",
@@ -43,7 +43,7 @@
   "devDependencies": {
     "@cloudflare/vitest-pool-workers": "^0.22.0",
     "@cloudflare/workers-types": "^5.20260820.1",
-    "@metaobjectsdev/metadata": "1.4.0",
+    "@metaobjectsdev/metadata": "1.4.1",
     "@testing-library/react": "^16.3.2",
     "@types/node": "^26.3.0",
     "@types/react": "^18.3.29",

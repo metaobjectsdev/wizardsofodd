@@ -4,7 +4,10 @@
 export const LimitNames = {
   type: "object",
   subType: "entity",
+  /** Short name: unique inside its package; what the object manager takes. */
   name: "Limit",
+  /** Full name: package and name, unique in the whole model; what timers, logs and loader lookups take. */
+  fullName: "wizardsofodd::Limit",
   sources: {
     primary: { type: "source", subType: "rdb", kind: "table", table: "usage_limit" },
   },

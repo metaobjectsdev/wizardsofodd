@@ -83,6 +83,7 @@ export type SpendLedgerPatch = z.input<typeof SpendLedgerUpdateSchema>;
  */
 export const SpendLedger = {
   $entity: "SpendLedger",
+  $fullName: SpendLedgerNames.fullName,
   $table: SpendLedgerNames.sources.primary.table,
   $path: "/spend_ledgers",
   day: {

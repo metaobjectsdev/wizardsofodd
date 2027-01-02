@@ -24,6 +24,7 @@ export const CouncilRequestInsertSchema = z.object({
  */
 export const CouncilRequest = {
   $entity: "CouncilRequest",
+  $fullName: "wizardsofodd::CouncilRequest",
   question: {
     name: "question",
     label: "Question",

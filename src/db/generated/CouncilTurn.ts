@@ -133,6 +133,7 @@ export type CouncilTurnPatch = z.input<typeof CouncilTurnUpdateSchema>;
  */
 export const CouncilTurn = {
   $entity: "CouncilTurn",
+  $fullName: CouncilTurnNames.fullName,
   $table: CouncilTurnNames.sources.primary.table,
   $path: "/council_turns",
   councilId: {

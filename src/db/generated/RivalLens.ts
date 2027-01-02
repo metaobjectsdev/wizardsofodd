@@ -22,6 +22,7 @@ export const RivalLensInsertSchema = z.object({
  */
 export const RivalLens = {
   $entity: "RivalLens",
+  $fullName: "wizardsofodd::RivalLens",
   name: {
     name: "name",
     label: "Name",

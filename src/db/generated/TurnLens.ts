@@ -33,6 +33,7 @@ export const TurnLensInsertSchema = z.object({
  */
 export const TurnLens = {
   $entity: "TurnLens",
+  $fullName: "wizardsofodd::TurnLens",
   wizardId: {
     name: "wizardId",
     label: "Wizard Id",

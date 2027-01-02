@@ -39,6 +39,7 @@ worker-configuration.d.ts
 /.metaobjects/*
 !/.metaobjects/AGENTS.md
 !/.metaobjects/.agent-context.json
+!/.metaobjects/config.json
 !/.metaobjects/conformance-check.sh
 !/.metaobjects/conformance-review.md
 # The gen-state MANIFEST (one file per package under .hashes/, since MetaObjects 1.3)

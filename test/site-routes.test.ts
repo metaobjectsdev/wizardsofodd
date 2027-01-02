@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { env, SELF } from "cloudflare:test";
 
 // In production Cloudflare Workers, static assets (configured in wrangler.jsonc)
-// handle everything outside `run_worker_first` (`/api/*`, `/c/*`, `/version.json`).
+// handle everything outside `run_worker_first` (`/api/*`, `/c/*`, `/timers`, `/timers/page`, `/version.json`).
 // In @cloudflare/vitest-pool-workers, `env.ASSETS.fetch` exercises that exact
 // Wrangler static-asset router (including `not_found_handling: "404-page"`),
 // while `SELF.fetch` exercises the Hono Worker routes directly.

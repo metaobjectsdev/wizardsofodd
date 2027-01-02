@@ -1,3 +1,7 @@
+import { defaultTimers, timerElapsed, timerNow } from "@metaobjectsdev/runtime-ts/timers";
+
+const SEARCH_TIMER_NAME = "websearch::WebSearchApi";
+
 export interface SearchResult {
   title: string;
   url: string;
@@ -61,6 +65,8 @@ export async function search(params: SearchParams): Promise<SearchResult[]> {
   const onExternalAbort = () => controller.abort();
   params.signal?.addEventListener("abort", onExternalAbort, { once: true });
   const timeout = setTimeout(() => controller.abort(), params.timeoutMs ?? DEFAULT_TIMEOUT_MS);
+  const start = timerNow();
+  let failed = false;
   let target = "(invalid search URL)";
   let queryString = "";
 
@@ -74,6 +80,7 @@ export async function search(params: SearchParams): Promise<SearchResult[]> {
 
     const res = await doFetch(url.toString(), { signal: controller.signal, headers });
     if (!res.ok) {
+      failed = true;
       console.warn(`search failed: HTTP ${res.status} from ${target}`);
       return [];
     }
@@ -84,6 +91,7 @@ export async function search(params: SearchParams): Promise<SearchResult[]> {
       content: r.content ?? "",
     }));
   } catch (err) {
+    failed = true;
     // A runtime's error message can quote the request (e.g. a rejected header
     // value or URL), so strip anything sensitive before logging it.
     const detail = redact(
@@ -95,6 +103,7 @@ export async function search(params: SearchParams): Promise<SearchResult[]> {
   } finally {
     clearTimeout(timeout);
     params.signal?.removeEventListener("abort", onExternalAbort);
+    defaultTimers.record(SEARCH_TIMER_NAME, "search", timerElapsed(start), failed);
   }
 }
 

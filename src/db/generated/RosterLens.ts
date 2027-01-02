@@ -22,6 +22,7 @@ export const RosterLensInsertSchema = z.object({
  */
 export const RosterLens = {
   $entity: "RosterLens",
+  $fullName: "wizardsofodd::RosterLens",
   fullName: {
     name: "fullName",
     label: "Full Name",

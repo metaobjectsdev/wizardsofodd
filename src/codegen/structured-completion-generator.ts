@@ -63,6 +63,8 @@ export interface StructuredCompletionOptions {
 interface ToolcallSpec {
   /** PascalCase-able identifier; drives the emitted function name. */
   name: string;
+  /** Full model name (`pkg::name`) passed to call timers. */
+  fullName: string;
   /** Wire tool name surfaced to Anthropic (matches the tool block's `name`). */
   toolName: string;
   /** Payload value-object whose Insert schema is the runtime tool schema. */
@@ -122,6 +124,7 @@ function discoverToolcalls(ctx: GenContext): ToolcallSpec[] {
     }
     specs.push({
       name: child.name,
+      fullName: child.resolutionKey(),
       toolName,
       // @payloadRef canonicalizes to an FQN (pkg::Type) under 0.15 (ADR-0032/0041);
       // strip the package for the local TS type + import path.
@@ -179,6 +182,7 @@ function emitStreamToolcallFunction(spec: ToolcallSpec): string {
         toolSchema: ${schemaImport},
         model: ${modelConst},
         maxTokens: ${maxTokensConst},${effortLine}
+        timerName: ${JSON.stringify(spec.fullName)},
         ...optional,
       });
       yield { type: "result", value };`;
@@ -191,6 +195,7 @@ function emitStreamToolcallFunction(spec: ToolcallSpec): string {
         toolSchema: ${schemaImport},
         model: ${modelConst},
         maxTokens: ${maxTokensConst},${effortLine}
+        timerName: ${JSON.stringify(spec.fullName)},
         streamField: p.streamField,
         ...streamOptional,
       });`;
@@ -225,6 +230,7 @@ ${retryStream}
       toolSchema: ${schemaImport},
       model: ${modelConst},
       maxTokens: ${maxTokensConst},${effortLineTry}
+      timerName: ${JSON.stringify(spec.fullName)},
       streamField: p.streamField,
       ...streamOptional,
     })) {
@@ -266,6 +272,7 @@ function emitToolcallFunction(spec: ToolcallSpec, emitStream: boolean): string {
       toolSchema: ${schemaImport},
       model: ${modelConst},
       maxTokens: ${maxTokensConst},${effortLineTry}
+      timerName: ${JSON.stringify(spec.fullName)},
       ...optional,
     });`;
 
@@ -277,6 +284,7 @@ function emitToolcallFunction(spec: ToolcallSpec, emitStream: boolean): string {
         toolSchema: ${schemaImport},
         model: ${modelConst},
         maxTokens: ${maxTokensConst},${effortLineRetry}
+        timerName: ${JSON.stringify(spec.fullName)},
         ...optional,
       });`;
 

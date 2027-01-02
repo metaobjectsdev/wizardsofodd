@@ -196,10 +196,10 @@ without typechecking and a wrong accessor runs silently.
 
 Every port's minimal generator and two worked examples to copy (JSON Schema and OpenAPI 3.1)
 are in "Write your own generator":
-<https://github.com/metaobjectsdev/metaobjects/blob/v1.4.0/docs/recipes/write-your-own-generator.md>.
+<https://github.com/metaobjectsdev/metaobjects/blob/v1.4.1/docs/recipes/write-your-own-generator.md>.
 For those two documents themselves, the stock `contract-schema` and `openapi` generators emit
 them since 1.3.0, run through the Node `meta` CLI on any port:
-<https://github.com/metaobjectsdev/metaobjects/blob/v1.4.0/docs/features/contract-emitters.md>.
+<https://github.com/metaobjectsdev/metaobjects/blob/v1.4.1/docs/features/contract-emitters.md>.
 
 ## Selecting generators
 
@@ -224,7 +224,9 @@ makes that choice cheap:
    to model, opt in and adapt it: you inherit its entities, its requirements and the rulings
    recorded with them. The bare name is the core layer, which is sourceless and so adds no
    tables and no generated code; `<lib>/db` is the separate opt-in that proposes the schema.
-   Opt in with `"libraries": ["iam", "iam/db"]` in `.metaobjects/config.json`. A library row
+   Opt in with `"libraries": ["iam", "iam/db"]` in `.metaobjects/config.json` (Java and Kotlin
+   also accept `<loader><libraries>` in `pom.xml`; on C#, set an explicit namespace such as
+   `csharp.namespace`). A library row
    carries `provides` and, under `--probe`, a `project` block: the layers selected, the tables
    and requirements they added, which of your entities `extends` into it, and any generator it
    implies that is not wired.
@@ -341,7 +343,9 @@ metadata changes where supported, and entity names scope a run to those entities
 ## Two ways to author a generator
 
 A generator is **programmatic** (code that builds the output) or **declarative** (a Mustache
-template plus a `scope` and an `outputPattern`). Both ship in every port. Use code when the
+template plus a `scope` and an `outputPattern`). Programmatic generators ship in every port;
+declarative templates ship in TypeScript, C#, Java (shared with Kotlin in Maven) and Python, not
+Rust. Use code when the
 logic is involved; use a template when the shape is what you are iterating on, or you want
 one output across languages. The per-port wiring is in `references/template-or-code.md`.
 Whether a base/extension split or a write-if-absent file exists is answered in
@@ -415,11 +419,13 @@ resolver is refused.
 
 Before the first `gen` on a new release, read the upgrade guide for every port the project
 uses (the `metaobjects-verify` skill, `references/upgrading.md`, says which): the build can
-stay green while the result is wrong. Moving from 1.3.x to 1.4.0 starts with
-https://github.com/metaobjectsdev/metaobjects/blob/v1.4.0/docs/features/migrations/upgrading-1.3-to-1.4.md
+stay green while the result is wrong. Moving from 1.4.0 to 1.4.1:
+https://github.com/metaobjectsdev/metaobjects/blob/v1.4.1/docs/features/migrations/upgrading-1.4.0-to-1.4.1.md
+Moving from 1.3.x to 1.4.0 starts with
+https://github.com/metaobjectsdev/metaobjects/blob/v1.4.1/docs/features/migrations/upgrading-1.3-to-1.4.md
 (composite keys, `@dbDefault`, strict list queries, dependency package ownership, and format 5
 snapshots); a project still on 1.0 starts with
-https://github.com/metaobjectsdev/metaobjects/blob/v1.4.0/docs/features/migrations/upgrading-1.0-to-1.1.md
+https://github.com/metaobjectsdev/metaobjects/blob/v1.4.1/docs/features/migrations/upgrading-1.0-to-1.1.md
 (snake_case default names, documentation as generators, the `wire` setting).
 
 **Resync the generators you own.** An ejected copy keeps the logic it was copied with, and a

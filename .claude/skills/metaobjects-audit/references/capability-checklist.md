@@ -90,6 +90,7 @@ classify it (using the classification scheme in `SKILL.md`) and route the cutove
   means; it creates no index, which `index.lookup` does); it is a dotted
   attr name but canonical JSON still authors it WITH the sigil:
   `"@db.indexed": true`.
+
 - **CALIBRATION — cut subtypes:** `field.byte`, `field.short`, `field.class` are
   non-functional removed stubs. **Do NOT audit for them and never recommend them.**
 
@@ -148,6 +149,7 @@ classify it (using the classification scheme in `SKILL.md`) and route the cutove
 
 - **1:N / N:1** (`@cardinality`, `@objectRef`) — hunt hand-written FK joins and type-unsafe
   finders the cardinality + target reference already model.
+  - **CALIBRATION — read in TypeScript, C#, Java, Kotlin and Python; not in Rust.** Declare the relationship all the same: projections and the generated foreign keys read it. The hand-written read of the related records is expected.
 - **M:N** (`@through`) — hunt hand junction-table queries where `@through` + the junction's
   two `identity.reference` children generate the traversal.
 - **Self-join** (`@symmetric`, `@sourceRefField`) — hunt hand-coded self-join / graph queries
@@ -192,7 +194,6 @@ classify it (using the classification scheme in `SKILL.md`) and route the cutove
   `ORDER BY … LIMIT 1` — a first origin models (nullable). `origin.base` is the abstract base.
 - **`origin.function`** — hunt a derived column computed by a hand-called SQL function that a
   function origin declares.
-  - **CALIBRATION — read in TypeScript, C# and Python; not in Java, Kotlin and Rust.** The subtype is registered only in the ports that implement it; a model using it does not load elsewhere, so a hand-written column there is expected.
 
 Distinct from the per-aggregate `@filter` above, an **object-level `@filter` on
 `object.projection`** row-scopes the WHOLE view (outer `WHERE`) — hunt a hand-written
@@ -287,7 +288,7 @@ below say which ports generate from it.
   state, runs the hand-written body, and makes the guarded update; a declared command or query
   is a shell whose body you write. On Cloudflare D1 (`interactiveTransactions: false`) a
   declared command is refused (`ERR_STORE_NO_INTERACTIVE_TX`) and generation fails.
-  - **CALIBRATION — available in TypeScript and Rust; not in C#, Java, Kotlin and Python.** The vocabulary still loads and `verify` still checks it; a hand-written service is expected in a port with no service generator, and is not an adopter defect. Do NOT audit for the generated shape there.
+  - **CALIBRATION — generated in TypeScript and Rust; not in C#, Java, Kotlin and Python.** The vocabulary still loads and `verify` still checks it; a hand-written service is expected in a port with no service generator, and is not an adopter defect. Do NOT audit for the generated shape there.
 - **Declared commands and queries** (`operation.command` / `operation.query` under an
   `api.operational`, `binding.rest`) — hunt a hand-written endpoint whose path, input, output,
   permission and business errors the model could declare: the routes, the input checks, the
@@ -299,11 +300,11 @@ below say which ports generate from it.
   switch onto the operation's error codes, and the base URL and bearer token read from
   hand-named variables. The generated client takes them from the operation model the routes are
   mounted from, and its variables from the names contract (`<API>_ADDRESS`, `<API>_CREDENTIAL`).
-  - **CALIBRATION — generated in TypeScript; not in C#, Java, Kotlin, Python and Rust.** Only TypeScript generates it today; the other ports' clients are planned. A hand-written client in another port is expected, and is not an adopter defect.
-- **Rule names and contract types** — hunt state, transition, permission and error-code names
-  typed as string literals beside the generated constants, and hand-written input/output types
-  for a declared operation.
-  - **CALIBRATION — generated in TypeScript, C# and Rust; not in Java, Kotlin and Python.** A port without these generators has no rule-name constants or contract types to point at: hand-written names and operation types there are expected. The declarations still drive `verify`.
+  - **CALIBRATION — generated in TypeScript; not in C#, Java, Kotlin, Python and Rust.** Only TypeScript generates it today. A hand-written client in another port is expected, and is not an adopter defect.
+- **Rule names** — hunt state, transition, permission and error-code names typed as string
+  literals beside the generated constants.
+- **Contract types** — hunt hand-written input/output types for a declared operation.
+  - **CALIBRATION — generated in TypeScript, C# and Rust; not in Java, Kotlin and Python.** A port without this generator has no contract types to point at: hand-written operation input and output types there are expected. The declarations still drive `verify`.
 - **`api.eventing` / `api.batch`** (`operation.event`, `operation.export`, `operation.import`,
   `binding.messaging`, `binding.file`) — hunt a topic name, payload type, file path or schedule
   written in code and in a runbook that the model could declare once. Score only the second
@@ -318,9 +319,11 @@ below say which ports generate from it.
   restated in several dashboards. A report with a read-only `source.rdb @kind: view` is
   lowered to a SQL view by `meta migrate` and served as one read-only list route (rows past a
   10,000 cap answer `report_too_large`); the web client gets a list hook, never a grid or form.
+  Rust serves it from `service-routes`, paged like an entity list; the shared API tests do not
+  cover that route yet.
 - **Report export** — hunt a hand-written CSV or spreadsheet writer over a report's rows that
   `?format=csv|json|xml` on the generated route replaces.
-  - **CALIBRATION — generated in TypeScript, C#, Java, Kotlin and Python; not in Rust.** A port without the generator serves no report route either; a hand-written export there is expected.
+  - **CALIBRATION — generated in TypeScript, C#, Java, Kotlin and Python; not in Rust.** Rust has no `report-export`: its report list route answers `?format=csv`, and a hand-written XML export there is expected.
 - **Cube export** — hunt hand-maintained Cube (or other semantic-layer) cube files that restate
   the declared dimensions and measures.
   - **CALIBRATION — generated in TypeScript; not in C#, Java, Kotlin, Python and Rust.** A project on another port can still run the Node `meta` CLI's generator over the same model.
@@ -405,6 +408,12 @@ the gate applies (levels, statuses, codes) are in `requirements.md`, "Requiremen
   between screens when the model declares its places and frame; `screens-routes` emits typed
   places, menus, `canOpen`, model-typed `useOpen`, and routes from the screen map.
   - **CALIBRATION — generated in TypeScript; not in C#, Java, Kotlin, Python and Rust.** It belongs to the web client, which the Node `meta` CLI generates for a project on any backend; flag hand-built menus and routes only where that client is in use.
+- **List pages, record pages and their addresses** — hunt hand-written pages around a generated
+  list or record: page headers, side drawers, related-list tabs, "1–50 of 65" pagers, hash or
+  path routers, and code that turns a list's query string into an API's own parameters.
+  `screens-pages` (`webScreens()`) emits the pages and their route table; `routeFetcher()` hands
+  an API with its own routes the request in parts.
+  - **CALIBRATION — generated in TypeScript; not in C#, Java, Kotlin, Python and Rust.** The pages are React and belong to the web client, which the Node `meta` CLI generates for a project on any backend; flag hand-written pages only where that client is in use.
 
 ## Security — guards, operation permissions and credentials
 
@@ -465,8 +474,9 @@ the gate applies (levels, statuses, codes) are in `requirements.md`, "Requiremen
   pass-through bag, a third-party/LLM raw response, or an array of scalars (`isArray`).
 - **A metadata-derived value spelled a second time (drift signature 11 — one rule, not two halves).**
   A literal in non-generated code or config that must EQUAL a value the metadata declares or a
-  generator derives is a second spelling. The constants to reference: `<Entity>Names` (physical
-  table / schema / column / index names, from the `names` generator); on TypeScript also the entity module's
+  generator derives is a second spelling. The constants to reference: `<Entity>Names` (an
+  object's short and full name, and its physical table / schema / column / index names, from the
+  `names` generator); on TypeScript also the entity module's
   `$entity` / `$table` / `$path` and per-field `name` / `label` / `view` / `htmlType` / `rules` /
   `options`, with the browser-safe `<Entity>.meta.ts` twin, whose docblock says to use them INSTEAD
   of magic strings. A port with a generated ORM answers the physical-name surface with a typed
@@ -480,7 +490,6 @@ the gate applies (levels, statuses, codes) are in `requirements.md`, "Requiremen
   the hand-built form are the three commonest shapes, never the set; a GraphQL field, a queue topic, a
   cache key or a `COPY` header scores by the same rule. Procedure, the emitted-vs-adopted ratio and the
   deferral rule: `drift-signatures.md` signature 11.
-  - **CALIBRATION — generated in TypeScript, C#, Java, Kotlin and Python; not in Rust.** Without the `names` generator a physical-name literal has no constant to point at; score it, but route the fix to the port's typed ORM handle or to a project-owned generator.
 - **`extends`** (any depth, cross-package `::`) — hunt copy-pasted base-entity field blocks
   that should be an abstract base inherited via `extends` (the inheritance mechanism;
   `origin.*` never inherits).
@@ -497,5 +506,6 @@ the gate applies (levels, statuses, codes) are in `requirements.md`, "Requiremen
   **Flag hand-rolled filter parsing** in a port that generates routes.
 - **The richer list surface** (ADR-0068: free-text `?search=`, explicit `filter[or][N]` /
   `filter[and][N]` combinators and their nesting-depth cap, leading-wildcard gating) — hunt
-  hand-written search and OR-filter handling beside a generated list route.
-  - **CALIBRATION — available in TypeScript, C# and Rust; not in Java, Kotlin and Python.** Not generated in that port yet; hand-written search or OR-filter handling beside its generated list route is expected there. Do NOT flag its absence.
+  hand-written search and OR-filter handling beside a generated list route. Java binds
+  `ListQuery` for a consumer-implemented repository; Python's router parses the parameters
+  and its default repository raises `UnsupportedListQuery` until implemented.

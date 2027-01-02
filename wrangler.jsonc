@@ -7,7 +7,7 @@
     "directory": "./public",
     "binding": "ASSETS",
     "not_found_handling": "404-page",
-    "run_worker_first": ["/api/*", "/c/*", "/version.json"]
+    "run_worker_first": ["/api/*", "/c/*", "/timers", "/timers/page", "/version.json"]
   },
   "vars": {
     "KILL_SWITCH": "off",
@@ -18,6 +18,9 @@
   // so a self-hosted endpoint isn't exposed in the repo. Unset, search degrades
   // gracefully (no sources). An endpoint that uses Bearer token authentication also
   // needs the optional `wrangler secret put SEARCH_API_TOKEN`.
+  // TIMERS_KEY is an optional Worker secret (`wrangler secret put TIMERS_KEY`) that
+  // enables and guards GET /timers and GET /timers/page. Unset or empty, neither
+  // route exists (both answer 404 like any unknown address).
   // TURNSTILE_SITE_KEY above is the public site key of the
   // real wizardsofodd.com Turnstile widget (its secret is the TURNSTILE_SECRET Worker
   // secret); `vite build` bakes it into the SPA bundle and refuses a missing key or a

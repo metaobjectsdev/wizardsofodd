@@ -59,6 +59,7 @@ describe("structuredCompletion generator", () => {
     expect(file?.content.match(/model: EMIT_ANSWER_MODEL,/g)).toHaveLength(5);
     expect(file?.content.match(/maxTokens: EMIT_ANSWER_MAX_TOKENS,/g)).toHaveLength(5);
     expect(file?.content.match(/effort: EMIT_ANSWER_EFFORT,/g)).toHaveLength(5);
+    expect(file?.content.match(/timerName: "demo::emitAnswer",/g)).toHaveLength(5);
   });
 
   it("omits effort when @effort is not declared on the toolcall", async () => {

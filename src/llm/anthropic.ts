@@ -1,8 +1,31 @@
+import { defaultTimers, timerElapsed, timerNow } from "@metaobjectsdev/runtime-ts/timers";
 import { z } from "zod";
 import { zodToJsonSchema } from "zod-to-json-schema";
 import { ANTHROPIC_CALL_TIMEOUT_MS, ANTHROPIC_STREAM_IDLE_TIMEOUT_MS } from "../config/council-limits";
 import type { AnthropicUsage } from "../spend/pricing";
 import { JsonStringFieldExtractor } from "./json-string-field-stream";
+
+const DEFAULT_ANTHROPIC_TIMER_NAME = "anthropic::AnthropicApi";
+
+async function* timedStream<T>(
+  name: string, firstOp: string, totalOp: string,
+  source: () => AsyncGenerator<T>, isFirst: (ev: T) => boolean, isDone: (ev: T) => boolean,
+): AsyncGenerator<T> {
+  const start = timerNow();
+  let firstAt: number | undefined;
+  let completed = false;
+  try {
+    for await (const ev of source()) {
+      if (firstAt === undefined && isFirst(ev)) firstAt = timerElapsed(start);
+      if (isDone(ev)) completed = true;
+      yield ev;
+    }
+  } finally {
+    const total = timerElapsed(start);
+    if (completed) defaultTimers.record(name, firstOp, firstAt ?? total, false);
+    defaultTimers.record(name, totalOp, total, !completed);
+  }
+}
 
 /**
  * The model's response could not be turned into a valid tool call — either no
@@ -83,6 +106,8 @@ export interface CompleteStructuredParams<T> {
   timeoutMs?: number;
   /** Optional external abort signal (e.g. detached-council deadline) that stops the call early. */
   signal?: AbortSignal;
+  /** Fixed full model name for call timers (e.g. `wizardsofodd::emitVerdict`); defaults to `anthropic::AnthropicApi`. */
+  timerName?: string;
 }
 
 export type StreamStructuredEvent<T> =
@@ -174,6 +199,19 @@ async function readErrorDetail(
 }
 
 export async function completeStructured<T>(params: CompleteStructuredParams<T>): Promise<T> {
+  const timerName = params.timerName ?? DEFAULT_ANTHROPIC_TIMER_NAME;
+  const start = timerNow();
+  let failed = true;
+  try {
+    const result = await completeStructuredCore(params);
+    failed = false;
+    return result;
+  } finally {
+    defaultTimers.record(timerName, "complete", timerElapsed(start), failed);
+  }
+}
+
+async function completeStructuredCore<T>(params: CompleteStructuredParams<T>): Promise<T> {
   if (params.signal?.aborted) {
     throw new AnthropicTransportError("Anthropic call aborted before request", 504);
   }
@@ -355,7 +393,20 @@ function withTimeout<R>(
  * `AnthropicTransportError` (never `MalformedToolCallError`), so callers do not
  * retry a broken stream.
  */
-export async function* streamStructured<T>(
+export function streamStructured<T>(
+  params: StreamStructuredParams<T>,
+): AsyncGenerator<StreamStructuredEvent<T>> {
+  return timedStream(
+    params.timerName ?? DEFAULT_ANTHROPIC_TIMER_NAME,
+    "firstWord",
+    "complete",
+    () => streamStructuredCore(params),
+    (ev) => ev.type === "delta" && ev.delta.length > 0,
+    (ev) => ev.type === "result",
+  );
+}
+
+async function* streamStructuredCore<T>(
   params: StreamStructuredParams<T>,
 ): AsyncGenerator<StreamStructuredEvent<T>> {
   if (params.signal?.aborted) {

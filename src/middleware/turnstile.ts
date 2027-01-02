@@ -7,9 +7,11 @@
  * passes WITHOUT calling out. Missing tokens are always rejected so
  * "did the client even include the field?" tests still work in bypass mode.
  */
+import { defaultTimers, timerElapsed, timerNow } from "@metaobjectsdev/runtime-ts/timers";
 import { TURNSTILE_TIMEOUT_MS } from "../config/council-limits";
 
 const SITE_VERIFY = "https://challenges.cloudflare.com/turnstile/v0/siteverify";
+const TURNSTILE_TIMER_NAME = "turnstile::TurnstileApi";
 export const TEST_BYPASS_SECRET = "TEST_BYPASS_TURNSTILE";
 
 /**
@@ -58,8 +60,11 @@ export async function verifyTurnstile(p: TurnstileVerifyParams): Promise<Turnsti
     return data["error-codes"]?.some((code) => VISITOR_ERROR_CODES.has(code)) ? "rejected" : "unavailable";
   };
 
+  const start = timerNow();
+  let outcome: TurnstileOutcome = "unavailable";
+
   try {
-    return await Promise.race([
+    outcome = await Promise.race([
       verify(),
       new Promise<TurnstileOutcome>((resolve) => {
         timer = setTimeout(() => {
@@ -69,9 +74,12 @@ export async function verifyTurnstile(p: TurnstileVerifyParams): Promise<Turnsti
         }, timeoutMs);
       }),
     ]);
+    return outcome;
   } catch {
-    return "unavailable";
+    outcome = "unavailable";
+    return outcome;
   } finally {
     clearTimeout(timer);
+    defaultTimers.record(TURNSTILE_TIMER_NAME, "verifyToken", timerElapsed(start), outcome === "unavailable");
   }
 }

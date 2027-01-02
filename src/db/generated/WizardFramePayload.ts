@@ -25,6 +25,7 @@ export const WizardFramePayloadInsertSchema = z.object({
  */
 export const WizardFramePayload = {
   $entity: "WizardFramePayload",
+  $fullName: "wizardsofodd::WizardFramePayload",
   wizardId: {
     name: "wizardId",
     label: "Wizard Id",

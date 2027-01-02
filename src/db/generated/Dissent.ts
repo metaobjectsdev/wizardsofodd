@@ -22,6 +22,7 @@ export const DissentInsertSchema = z.object({
  */
 export const Dissent = {
   $entity: "Dissent",
+  $fullName: "wizardsofodd::Dissent",
   wizardId: {
     name: "wizardId",
     label: "Wizard Id",

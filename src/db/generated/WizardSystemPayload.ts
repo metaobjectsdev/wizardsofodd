@@ -43,6 +43,7 @@ export const WizardSystemPayloadInsertSchema = z.object({
  */
 export const WizardSystemPayload = {
   $entity: "WizardSystemPayload",
+  $fullName: "wizardsofodd::WizardSystemPayload",
   name: {
     name: "name",
     label: "Name",

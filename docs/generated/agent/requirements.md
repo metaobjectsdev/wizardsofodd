@@ -12,7 +12,24 @@ Read this before adding a capability, and before extending anything that looks l
 
 | Node | Kind | Claimed by |
 |---|---|---|
-| `wizardsofodd::Council` | `object.entity` | `SpendingCaps.VisitorLeaves` L4 (live)<br>`SharingAndPrivacy.ShareLink` L4 (live) |
+| `metaobjects::timers::TimerQuestion` | `object.value` | `timerReadSurface.questionFilters` L4 (live) |
+| `metaobjects::timers::TimerQuestion.changedSince` | `field.timestamp` | `timerReadSurface.questionFilters.filterFields` L5 (live) |
+| `metaobjects::timers::TimerQuestion.includeZero` | `field.boolean` | `timerReadSurface.questionFilters.filterFields` L5 (live) |
+| `metaobjects::timers::TimerQuestion.minCalls` | `field.long` | `timerReadSurface.questionFilters.filterFields` L5 (live) |
+| `metaobjects::timers::TimerQuestion.slowerThanMs` | `field.double` | `timerReadSurface.questionFilters.filterFields` L5 (live) |
+| `metaobjects::timers::TimerQuestion.top` | `field.int` | `timerReadSurface.questionFilters.filterFields` L5 (live) |
+| `metaobjects::timers::TimerRow` | `object.value` | `timerReadSurface.timerRowShape` L4 (live) |
+| `metaobjects::timers::TimerRow.calls` | `field.long` | `timerReadSurface.timerRowShape.rowMetrics` L5 (live) |
+| `metaobjects::timers::TimerRow.failed` | `field.long` | `timerReadSurface.timerRowShape.rowMetrics` L5 (live) |
+| `metaobjects::timers::TimerRow.kind` | `field.string` | `timerReadSurface.timerRowShape.rowMetrics` L5 (live) |
+| `metaobjects::timers::TimerRow.maxMs` | `field.double` | `timerReadSurface.timerRowShape.rowMetrics` L5 (live) |
+| `metaobjects::timers::TimerRow.name` | `field.string` | `timerReadSurface.timerRowShape.rowMetrics` L5 (live) |
+| `metaobjects::timers::TimerRow.p50Ms` | `field.double` | `timerReadSurface.timerRowShape.rowMetrics` L5 (live) |
+| `metaobjects::timers::TimerRow.p95Ms` | `field.double` | `timerReadSurface.timerRowShape.rowMetrics` L5 (live) |
+| `metaobjects::timers::TimerRow.totalMs` | `field.double` | `timerReadSurface.timerRowShape.rowMetrics` L5 (live) |
+| `metaobjects::timers::Timers` | `api.operational` | `timerReadSurface.guardedReadAddress` L4 (partial)<br>`CallTimings.GuardedTimersPage` L4 (live) |
+| `metaobjects::timers::Timers.timers` | `operation.query` | `timerReadSurface.guardedReadAddress.timersQueryOperation` L5 (live) |
+| `wizardsofodd::Council` | `object.entity` | `SpendingCaps.VisitorLeaves` L4 (live)<br>`SharingAndPrivacy.ShareLink` L4 (live)<br>`CallTimings.CouncilCallsTimed` L4 (live) |
 | `wizardsofodd::Council.costMicroUsd` | `field.long` | `SpendingCaps.BurstStop` L5 (live) |
 | `wizardsofodd::Council.ipHash` | `field.string` | `DailyLimits.PerAddress` L5 (live)<br>`SharingAndPrivacy.NoRawAddress` L5 (live) |
 | `wizardsofodd::Council.visitorId` | `field.string` | `DailyLimits.PerVisitor` L5 (live) |
@@ -20,15 +37,15 @@ Read this before adding a capability, and before extending anything that looks l
 | `wizardsofodd::CouncilRequest.cfTurnstileToken` | `field.string` | `BotCheck.CheckRequired` L5 (live)<br>`BotCheck.CheckerDown` L5 (live) |
 | `wizardsofodd::CouncilRequest.question` | `field.string` | `AskingTheGuild.QuestionLength` L5 (live) |
 | `wizardsofodd::CouncilRequest.wizardIds` | `field.string` | `AskingTheGuild.ChosenWizards` L5 (live)<br>`AskingTheGuild.SevenSeats` L5 (live) |
-| `wizardsofodd::CouncilTurn` | `object.entity` | `SharingAndPrivacy.ShareLink` L4 (live) |
+| `wizardsofodd::CouncilTurn` | `object.entity` | `SharingAndPrivacy.ShareLink` L4 (live)<br>`CallTimings.CouncilCallsTimed` L4 (live) |
 | `wizardsofodd::ErrorFramePayload` | `object.value` | `HonestFailure.OneWizardFails` L4 (live) |
-| `wizardsofodd::Limit` | `object.entity` | `HonestFailure.StoresDown` L4 (live)<br>`DailyLimits.NoSlippingThrough` L4 (live)<br>`DailyLimits.ReasonGiven` L4 (live) |
+| `wizardsofodd::Limit` | `object.entity` | `HonestFailure.StoresDown` L4 (live)<br>`DailyLimits.NoSlippingThrough` L4 (live)<br>`DailyLimits.ReasonGiven` L4 (live)<br>`CallTimings.CouncilCallsTimed` L4 (live) |
 | `wizardsofodd::Limit.max` | `field.long` | `DailyLimits.PerVisitor` L5 (live)<br>`DailyLimits.PerAddress` L5 (live)<br>`DailyLimits.WholeSite` L5 (live)<br>`SpendingCaps.DailyCap` L5 (live)<br>`SpendingCaps.MonthlyCap` L5 (live)<br>`SpendingCaps.SourceCap` L5 (live)<br>`SpendingCaps.BurstStop` L5 (live)<br>`BotCheck.WeekBlock` L5 (live) |
 | `wizardsofodd::Limit.warnAt` | `field.long` | `SpendingCaps.SpendWarning` L5 (live) |
 | `wizardsofodd::SharedCouncil` | `object.value` | `SharingAndPrivacy.ShareLink` L4 (live)<br>`SharingAndPrivacy.AskerStaysPrivate` L4 (live)<br>`SharingAndPrivacy.NotInSearchEngines` L4 (live) |
 | `wizardsofodd::SharedTurn` | `object.value` | `SharingAndPrivacy.ShareLink` L4 (live)<br>`SharingAndPrivacy.AskerStaysPrivate` L4 (live) |
 | `wizardsofodd::SourceLens` | `object.value` | `WebSearch.OneSharedSearch` L4 (live)<br>`WebSearch.SearchMissing` L4 (live) |
-| `wizardsofodd::SpendLedger` | `object.entity` | `HonestFailure.StoresDown` L4 (live)<br>`DailyLimits.NoSlippingThrough` L4 (live)<br>`SpendingCaps.VisitorLeaves` L4 (live) |
+| `wizardsofodd::SpendLedger` | `object.entity` | `HonestFailure.StoresDown` L4 (live)<br>`DailyLimits.NoSlippingThrough` L4 (live)<br>`SpendingCaps.VisitorLeaves` L4 (live)<br>`CallTimings.CouncilCallsTimed` L4 (live) |
 | `wizardsofodd::SpendLedger.councils` | `field.int` | `DailyLimits.PerVisitor` L5 (live)<br>`DailyLimits.PerAddress` L5 (live)<br>`DailyLimits.WholeSite` L5 (live) |
 | `wizardsofodd::SpendLedger.reservedMicroUsd` | `field.long` | `SpendingCaps.DailyCap` L5 (live)<br>`SpendingCaps.MonthlyCap` L5 (live) |
 | `wizardsofodd::SpendLedger.spentMicroUsd` | `field.long` | `SpendingCaps.DailyCap` L5 (live)<br>`SpendingCaps.MonthlyCap` L5 (live)<br>`SpendingCaps.SourceCap` L5 (live)<br>`SpendingCaps.SpendWarning` L5 (live) |
@@ -48,8 +65,8 @@ Read this before adding a capability, and before extending anything that looks l
 | `wizardsofodd::WizardOutput.takeMarkdown` | `field.string` | `SharingAndPrivacy.TextStaysText` L5 (live) |
 | `wizardsofodd::WizardUserPayload` | `object.value` | `CouncilAnswer.WizardsHearEachOther` L4 (live)<br>`WebSearch.OneSharedSearch` L4 (live) |
 | `wizardsofodd::councilFrame` | `template.streamFrame` | `SharingAndPrivacy.ShareLink` L4 (live) |
-| `wizardsofodd::emitVerdict` | `template.toolcall` | `CouncilAnswer.OneVerdict` L4 (live) |
-| `wizardsofodd::emitWizardTake` | `template.toolcall` | `CouncilAnswer.WizardTake` L4 (live) |
+| `wizardsofodd::emitVerdict` | `template.toolcall` | `CouncilAnswer.OneVerdict` L4 (live)<br>`CallTimings.CouncilCallsTimed` L4 (live) |
+| `wizardsofodd::emitWizardTake` | `template.toolcall` | `CouncilAnswer.WizardTake` L4 (live)<br>`CallTimings.CouncilCallsTimed` L4 (live) |
 | `wizardsofodd::errorFrame` | `template.streamFrame` | `HonestFailure.OneWizardFails` L4 (live) |
 | `wizardsofodd::verdictFrame` | `template.streamFrame` | `CouncilAnswer.OneVerdict` L4 (live) |
 | `wizardsofodd::verdictSystem` | `template.prompt` | `CouncilAnswer.OneVerdict` L4 (live) |
@@ -68,6 +85,8 @@ Read this before adding a capability, and before extending anything that looks l
 - `BotCheck.CheckRequired` (`functional`) — Every question needs a passed bot check
 - `BotCheck.CheckerDown` (`functional`) — When the bot check itself fails, no question gets through and the visitor is not blamed
 - `BotCheck.WeekBlock` (`functional`) — An address that reaches the daily limit of failed bot checks is refused for seven days
+- `CallTimings.CouncilCallsTimed` (`functional`) — A council records each outside call once under fixed names — wizard first word and whole answer as two rows, the Clerk's verdict, web search, Turnstile check, database and KV calls — and counts stopped or failed calls as failures
+- `CallTimings.GuardedTimersPage` (`functional`) — GET /timers and GET /timers/page exist only when TIMERS_KEY is set, and GET /timers refuses missing or wrong keys with the same 404 as an unknown address
 - `CouncilAnswer.OneVerdict` (`functional`) — The Clerk ends the council with one verdict: a ruling, a short summary, how sure it is and how good the evidence was
 - `CouncilAnswer.OwnWayOfThinking` (`functional`) — Every wizard answers with their own way of thinking, not only their own voice
 - `CouncilAnswer.ShownDisagreement` (`functional`) — The verdict shows where the wizards agree, where they split and who dissents
@@ -101,10 +120,84 @@ Read this before adding a capability, and before extending anything that looks l
 - `WebSearch.OneSharedSearch` (`functional`) — The question is searched once in the background; any wizard marked usesSearch waits for it, and every wizard starting after it finishes gets the same sources
 - `WebSearch.SearchMissing` (`functional`) — When the search is missing, slow or broken, the council goes on without sources
 - `WebSearch.SourcesShown` (`functional`) — The sources a wizard cites are shown with the answer as links
+- `timerReadSurface.guardedReadAddress` (`functional`) — One GET /timers query guarded by timers.read answers compact text or JSON, never resets counters, stays unregistered without a key and answers a wrong key with the same 404 as an unknown address.
+- `timerReadSurface.guardedReadAddress.timersQueryOperation` (`functional`) — The Timers API declares the timers query bound to GET /timers with input TimerQuestion, output TimerRow and permission timers.read.
+- `timerReadSurface.questionFilters` (`functional`) — Callers narrow the answer with five optional filters covering zero rows, tail latency, call count, recent changes and result cap.
+- `timerReadSurface.questionFilters.filterFields` (`functional`) — The five filters are declared optional fields on TimerQuestion — includeZero, slowerThanMs, minCalls, changedSince and top.
+- `timerReadSurface.timerRowShape` (`functional`) — Each reported row carries the full model name, kind, call and failure counts, total time, median, 95th percentile and slowest call.
+- `timerReadSurface.timerRowShape.rowMetrics` (`functional`) — Name, kind, calls, failed, totalMs, p50Ms, p95Ms and maxMs are declared fields of TimerRow.
 
 ## The ledger
 
-49 declared requirements, in declaration order.
+59 declared requirements, in declaration order.
+
+### timerReadSurface
+
+`functional` · **L2** · status: `live`
+
+A process exposes one guarded read address for its recorded call timings, filtered to the calls that matter.
+
+**Counterexample:** Timings recorded in process memory with no way to inspect them without a custom endpoint.
+
+#### timerReadSurface.questionFilters
+
+`functional` · **L4** · status: `live`
+
+Callers narrow the answer with five optional filters covering zero rows, tail latency, call count, recent changes and result cap.
+
+**Counterexample:** An endpoint that dumps thousands of uncalled or trivial rows with no filter.
+
+**Implemented by:** `TimerQuestion`
+
+##### timerReadSurface.questionFilters.filterFields
+
+`functional` · **L5** · status: `live`
+
+The five filters are declared optional fields on TimerQuestion — includeZero, slowerThanMs, minCalls, changedSince and top.
+
+**Counterexample:** Undocumented query parameters parsed outside the model.
+
+**Implemented by:** `TimerQuestion.includeZero`, `TimerQuestion.slowerThanMs`, `TimerQuestion.minCalls`, `TimerQuestion.changedSince`, `TimerQuestion.top`
+
+#### timerReadSurface.timerRowShape
+
+`functional` · **L4** · status: `live`
+
+Each reported row carries the full model name, kind, call and failure counts, total time, median, 95th percentile and slowest call.
+
+**Counterexample:** A timing row that reports only an average with no tail latency or failure count.
+
+**Implemented by:** `TimerRow`
+
+##### timerReadSurface.timerRowShape.rowMetrics
+
+`functional` · **L5** · status: `live`
+
+Name, kind, calls, failed, totalMs, p50Ms, p95Ms and maxMs are declared fields of TimerRow.
+
+**Counterexample:** Metrics returned under untyped map keys that drift from the model.
+
+**Implemented by:** `TimerRow.name`, `TimerRow.kind`, `TimerRow.calls`, `TimerRow.failed`, `TimerRow.totalMs`, `TimerRow.p50Ms`, `TimerRow.p95Ms`, `TimerRow.maxMs`
+
+#### timerReadSurface.guardedReadAddress
+
+`functional` · **L4** · status: `partial` · disposition: `accepted`
+
+One GET /timers query guarded by timers.read answers compact text or JSON, never resets counters, stays unregistered without a key and answers a wrong key with the same 404 as an unknown address.
+
+**Counterexample:** An unauthenticated timing endpoint, one that reveals its existence with 401/403, or one that zeroes counters on read.
+
+**Implemented by:** `Timers`
+
+##### timerReadSurface.guardedReadAddress.timersQueryOperation
+
+`functional` · **L5** · status: `live`
+
+The Timers API declares the timers query bound to GET /timers with input TimerQuestion, output TimerRow and permission timers.read.
+
+**Counterexample:** A timing route whose path, input shape or permission is absent from the model.
+
+**Implemented by:** `Timers.timers`
 
 ### AskingTheGuild
 
@@ -611,3 +704,33 @@ Code hidden in an answer is shown as text and never runs in the reader's browser
 **Counterexample:** An answer that contains a script which runs on the page
 
 **Implemented by:** `wizardsofodd::WizardOutput.takeMarkdown`, `wizardsofodd::VerdictOutput.takeMarkdown`
+
+### CallTimings
+
+`functional` · **L3** · status: `live`
+
+The operator can inspect how long each outside call of a council took, without exposing timings to visitors
+
+**Counterexample:** A slow council with no way for the operator to tell whether the wizards, web search, bot check or database took the time, or a timing address open without a key
+
+In-process timings of the outside calls a council makes, readable only with the Worker's timings key.
+
+#### CallTimings.GuardedTimersPage — Guarded timings routes
+
+`functional` · **L4** · status: `live`
+
+GET /timers and GET /timers/page exist only when TIMERS_KEY is set, and GET /timers refuses missing or wrong keys with the same 404 as an unknown address
+
+**Counterexample:** Either timings address answering when TIMERS_KEY is unset, or GET /timers revealing its existence to an unauthenticated caller
+
+**Implemented by:** `metaobjects::timers::Timers`
+
+#### CallTimings.CouncilCallsTimed — Outside calls timed once
+
+`functional` · **L4** · status: `live`
+
+A council records each outside call once under fixed names — wizard first word and whole answer as two rows, the Clerk's verdict, web search, Turnstile check, database and KV calls — and counts stopped or failed calls as failures
+
+**Counterexample:** A council whose outside calls leave no timing rows, whose streamed wizard answers collapse into one row, or whose failed or stopped calls count as fast successes
+
+**Implemented by:** `wizardsofodd::emitWizardTake`, `wizardsofodd::emitVerdict`, `wizardsofodd::Council`, `wizardsofodd::CouncilTurn`, `wizardsofodd::SpendLedger`, `wizardsofodd::Limit`
