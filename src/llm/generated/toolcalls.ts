@@ -3,12 +3,12 @@
 // Source of truth: every template.toolcall node under metaobjects/.
 //
 // Each callEmit<Name>(params) wrapper calls completeStructured with the
-// configured tool name, payload schema, model id and max_tokens (@model and
-// @maxTokens on the template.toolcall). On a MALFORMED first response the
-// wrapper retries ONCE with a stricter reminder appended to the system
-// prompt. If the YAML declares a `fallback`, malformed double-failure returns
-// the canned payload; otherwise it rethrows. Transport/API errors (rate limit,
-// overload, server error) are NOT retried and NOT turned into a fallback —
+// configured tool name, payload schema, model id, max_tokens and optional
+// effort (@model, @maxTokens, @effort on the template.toolcall). On a MALFORMED
+// first response the wrapper retries ONCE with a stricter reminder appended to
+// the system prompt. If the YAML declares a `fallback`, malformed double-failure
+// returns the canned payload; otherwise it rethrows. Transport/API errors (rate
+// limit, overload, server error) are NOT retried and NOT turned into a fallback —
 // they propagate, so the caller can surface an honest failure instead of a
 // fabricated result.
 
@@ -59,8 +59,9 @@ function pickStreamOptional<T>(
   return o;
 }
 
-const EMIT_VERDICT_MODEL = "claude-sonnet-4-6";
-const EMIT_VERDICT_MAX_TOKENS = 1024;
+export const EMIT_VERDICT_MODEL = "claude-opus-5-6";
+export const EMIT_VERDICT_MAX_TOKENS = 2048;
+export const EMIT_VERDICT_EFFORT = "medium" as const;
 const EMIT_VERDICT_REMINDER =
   "Your previous response was not a valid tool call. Call the named tool with an input matching its JSON schema. Do not include any text outside the tool call.";
 
@@ -86,6 +87,7 @@ export async function callEmitVerdict(p: ToolcallParams): Promise<VerdictOutput>
       toolSchema: VerdictOutputInsertSchema,
       model: EMIT_VERDICT_MODEL,
       maxTokens: EMIT_VERDICT_MAX_TOKENS,
+      effort: EMIT_VERDICT_EFFORT,
       ...optional,
     });
   } catch (err) {
@@ -102,6 +104,7 @@ export async function callEmitVerdict(p: ToolcallParams): Promise<VerdictOutput>
         toolSchema: VerdictOutputInsertSchema,
         model: EMIT_VERDICT_MODEL,
         maxTokens: EMIT_VERDICT_MAX_TOKENS,
+        effort: EMIT_VERDICT_EFFORT,
         ...optional,
       });
     } catch (retryErr) {
@@ -111,8 +114,9 @@ export async function callEmitVerdict(p: ToolcallParams): Promise<VerdictOutput>
   }
 }
 
-const EMIT_WIZARD_TAKE_MODEL = "claude-sonnet-4-6";
-const EMIT_WIZARD_TAKE_MAX_TOKENS = 1024;
+export const EMIT_WIZARD_TAKE_MODEL = "claude-sonnet-5-6";
+export const EMIT_WIZARD_TAKE_MAX_TOKENS = 2048;
+export const EMIT_WIZARD_TAKE_EFFORT = "low" as const;
 const EMIT_WIZARD_TAKE_REMINDER =
   "Your previous response was not a valid tool call. Call the named tool with an input matching its JSON schema. Do not include any text outside the tool call.";
 
@@ -127,6 +131,7 @@ export async function callEmitWizardTake(p: ToolcallParams): Promise<WizardOutpu
       toolSchema: WizardOutputInsertSchema,
       model: EMIT_WIZARD_TAKE_MODEL,
       maxTokens: EMIT_WIZARD_TAKE_MAX_TOKENS,
+      effort: EMIT_WIZARD_TAKE_EFFORT,
       ...optional,
     });
   } catch (err) {
@@ -140,6 +145,7 @@ export async function callEmitWizardTake(p: ToolcallParams): Promise<WizardOutpu
         toolSchema: WizardOutputInsertSchema,
         model: EMIT_WIZARD_TAKE_MODEL,
         maxTokens: EMIT_WIZARD_TAKE_MAX_TOKENS,
+        effort: EMIT_WIZARD_TAKE_EFFORT,
         ...optional,
       });
   }
@@ -158,6 +164,7 @@ export async function* streamEmitWizardTake(p: StreamToolcallParams<WizardOutput
       toolSchema: WizardOutputInsertSchema,
       model: EMIT_WIZARD_TAKE_MODEL,
       maxTokens: EMIT_WIZARD_TAKE_MAX_TOKENS,
+      effort: EMIT_WIZARD_TAKE_EFFORT,
       streamField: p.streamField,
       ...streamOptional,
     })) {
@@ -180,6 +187,7 @@ export async function* streamEmitWizardTake(p: StreamToolcallParams<WizardOutput
         toolSchema: WizardOutputInsertSchema,
         model: EMIT_WIZARD_TAKE_MODEL,
         maxTokens: EMIT_WIZARD_TAKE_MAX_TOKENS,
+        effort: EMIT_WIZARD_TAKE_EFFORT,
         ...optional,
       });
       yield { type: "result", value };
@@ -192,6 +200,7 @@ export async function* streamEmitWizardTake(p: StreamToolcallParams<WizardOutput
         toolSchema: WizardOutputInsertSchema,
         model: EMIT_WIZARD_TAKE_MODEL,
         maxTokens: EMIT_WIZARD_TAKE_MAX_TOKENS,
+        effort: EMIT_WIZARD_TAKE_EFFORT,
         streamField: p.streamField,
         ...streamOptional,
       });

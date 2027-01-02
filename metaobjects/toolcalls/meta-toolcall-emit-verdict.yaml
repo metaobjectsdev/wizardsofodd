@@ -16,9 +16,10 @@ metadata:
         description: "The form the Clerk fills in to give the verdict. If it comes back wrong twice, the visitor reads that the Clerk could not reach a decision."
         toolName: emit_verdict
         payloadRef: VerdictOutput
-        # The request the generated wrapper sends: model id and max_tokens.
-        model: claude-sonnet-4-6
-        maxTokens: 1024
+        # The request the generated wrapper sends: model id, effort level, and max_tokens.
+        model: claude-opus-5-6
+        effort: medium
+        maxTokens: 2048
         retryReminder: |-
           Your previous response was not a valid tool call. Call the named tool with an input matching its JSON schema. Do not include any text outside the tool call.
         children:

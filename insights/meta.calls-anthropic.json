@@ -10,7 +10,7 @@
             {
               "operation.command": {
                 "name": "createMessage",
-                "@description": "POST /v1/messages: one wizard's answer or the Clerk's verdict, as a forced tool call."
+                "@description": "POST /v1/messages: one wizard's answer or the Clerk's verdict, as a tool call."
               }
             }
           ]

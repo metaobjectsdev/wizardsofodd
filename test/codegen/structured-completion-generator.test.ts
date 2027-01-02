@@ -5,8 +5,9 @@ import { structuredCompletion } from "../../src/codegen/structured-completion-ge
 import { wizardsofoddProvider } from "../../src/codegen/wizardsofodd-provider";
 
 // The structured-completion generator, run against a small in-memory model. The model
-// id and the token budget of each tool call are metadata (@model, @maxTokens on the
-// template.toolcall), so the generated wrapper is where they reach the HTTP client.
+// id, effort level, and token budget of each tool call are metadata (@model, @effort,
+// @maxTokens on the template.toolcall), so the generated wrapper is where they reach
+// the HTTP client.
 function model(toolcallAttrs: string): string {
   return `
 metadata:
@@ -27,9 +28,13 @@ ${toolcallAttrs}
 `;
 }
 
-async function generate(src: string) {
+async function loadStrict(src: string) {
   const registry = composeRegistry([...coreProviders, wizardsofoddProvider]);
-  const { root, errors } = await MetaDataLoader.fromString(src, "yaml", { registry, strict: true });
+  return MetaDataLoader.fromString(src, "yaml", { registry, strict: true });
+}
+
+async function generate(src: string, streaming?: readonly string[]) {
+  const { root, errors } = await loadStrict(src);
   expect(errors).toEqual([]);
   const ctx: GenContext = {
     entities: root.children().filter(isMetaObject),
@@ -38,17 +43,41 @@ async function generate(src: string) {
     config: { outDir: "generated", extStyle: "none", dbImport: "./db", dialect: "sqlite" },
     warn: () => {},
   };
-  return structuredCompletion().generate(ctx);
+  return structuredCompletion(streaming ? { streaming } : {}).generate(ctx);
 }
 
 describe("structuredCompletion generator", () => {
-  it("passes the toolcall's @model and @maxTokens to every completeStructured call", async () => {
-    const [file] = await generate(model("        model: claude-test-model\n        maxTokens: 777"));
-    expect(file?.content).toContain('const EMIT_ANSWER_MODEL = "claude-test-model";');
-    expect(file?.content).toContain("const EMIT_ANSWER_MAX_TOKENS = 777;");
-    // Both the first call and the reminder retry.
-    expect(file?.content.match(/model: EMIT_ANSWER_MODEL,/g)).toHaveLength(2);
-    expect(file?.content.match(/maxTokens: EMIT_ANSWER_MAX_TOKENS,/g)).toHaveLength(2);
+  it("passes the toolcall's @model, @maxTokens, and optional @effort to every call", async () => {
+    const [file] = await generate(
+      model("        model: claude-sonnet-5-6\n        effort: low\n        maxTokens: 2048"),
+      ["emitAnswer"],
+    );
+    expect(file?.content).toContain('export const EMIT_ANSWER_MODEL = "claude-sonnet-5-6";');
+    expect(file?.content).toContain("export const EMIT_ANSWER_MAX_TOKENS = 2048;");
+    expect(file?.content).toContain('export const EMIT_ANSWER_EFFORT = "low" as const;');
+    // 2 calls in callEmitAnswer + 3 calls in streamEmitAnswer (try + 2 retry paths).
+    expect(file?.content.match(/model: EMIT_ANSWER_MODEL,/g)).toHaveLength(5);
+    expect(file?.content.match(/maxTokens: EMIT_ANSWER_MAX_TOKENS,/g)).toHaveLength(5);
+    expect(file?.content.match(/effort: EMIT_ANSWER_EFFORT,/g)).toHaveLength(5);
+  });
+
+  it("omits effort when @effort is not declared on the toolcall", async () => {
+    const [file] = await generate(model("        model: claude-sonnet-4-6\n        maxTokens: 1024"));
+    expect(file?.content).not.toContain("EMIT_ANSWER_EFFORT");
+    expect(file?.content).not.toContain("effort:");
+  });
+
+  it("rejects an @effort value outside the closed list during strict metadata load", async () => {
+    const { errors } = await loadStrict(
+      model("        model: claude-sonnet-5-6\n        effort: turbo\n        maxTokens: 2048"),
+    );
+    expect(errors.length).toBeGreaterThan(0);
+  });
+
+  it("refuses a toolcall whose @model is not in the price table", async () => {
+    await expect(
+      generate(model("        model: claude-unpriced-99\n        maxTokens: 2048")),
+    ).rejects.toThrow(/Unknown model "claude-unpriced-99"/);
   });
 
   it("refuses a toolcall that declares no @model", async () => {
@@ -56,6 +85,6 @@ describe("structuredCompletion generator", () => {
   });
 
   it("refuses a toolcall that declares no @maxTokens", async () => {
-    await expect(generate(model("        model: claude-test-model"))).rejects.toThrow(/emitAnswer.*@maxTokens/);
+    await expect(generate(model("        model: claude-sonnet-5-6"))).rejects.toThrow(/emitAnswer.*@maxTokens/);
   });
 });

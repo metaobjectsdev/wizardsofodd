@@ -2,7 +2,7 @@
 
 **Status:** Accepted
 **Date:** 2026-05-25
-**Amended:** 2026-12-24 (see [Amendment](#amendment-2026-12-24-the-spend-guard), which replaces layers 3 and 4); 2027-01-02 (see [Amendment 2](#amendment-2027-01-02-limits-as-fixed-rows), which moves the limits from `wrangler.jsonc` vars into `rows/Limit.yaml` and `CouncilRequest.wizardIds`)
+**Amended:** 2026-12-24 (see [Amendment](#amendment-2026-12-24-the-spend-guard), which replaces layers 3 and 4); 2027-01-02 (see [Amendment 2](#amendment-2027-01-02-limits-as-fixed-rows), which moves the limits from `wrangler.jsonc` vars into `rows/Limit.yaml` and `CouncilRequest.wizardIds`; and [Amendment 3](#amendment-2027-01-02-claude-56-models-active-caching-and-per-model-reserves), which switches to Claude 5.6 models and derives per-model reserves from the price table)
 
 ## Context
 
@@ -166,3 +166,11 @@ and documentation. Each limit is now declared once:
   even when D1 cannot be read.
 - Technical timeouts (Anthropic stream idle, Anthropic whole-call, Turnstile verify) stay
   in `src/config/council-limits.ts`.
+
+## Amendment (2027-01-02): Claude 5.6 models, active caching, and per-model reserves
+
+Wizards now run on `claude-sonnet-5-6` (`effort: low`) and the Clerk's verdict runs on `claude-opus-5-6` (`effort: medium`), with each call's `@model`, `@effort`, and `@maxTokens` declared once in `metaobjects/toolcalls/`. `claude-sonnet-4-6` stays in `src/spend/pricing.ts` for rollback.
+
+- **Prompt caching is now active.** Claude 5.6 lowered the minimum cacheable prefix from 1,024 tokens to 512 tokens and bills cache reads at 0.05× base input ($0.10/MTok on Sonnet 5.6, $0.20/MTok on Opus 5.6). Each wizard's tool schema + system prompt (~1.3k tokens) now caches automatically on the first call and hits cache on subsequent councils within 5 minutes — superseding the 2026-05-25 sub-threshold caveat above.
+- **Per-model worst-case reserves.** Instead of one hardcoded attempt reserve, `src/spend/limits.ts` derives each call's reserve from `src/spend/pricing.ts` and the toolcall's declared `@maxTokens` (about 3¢ per Sonnet 5.6 wizard attempt and 6¢ per Opus 5.6 verdict attempt). Any model missing from the price table fails codegen and tests instead of booking a guess.
+- **All dollar and count limits stay unchanged** — declared once in [`rows/Limit.yaml`](../../rows/Limit.yaml) and `CouncilRequest.wizardIds` in [`metaobjects/meta-council-request.yaml`](../../metaobjects/meta-council-request.yaml).

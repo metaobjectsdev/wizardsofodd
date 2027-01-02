@@ -92,7 +92,7 @@ A single Cloudflare Worker handles everything:
      wizard's reply (so wizards can react to each other) + the shared sources
      block (so any wizard can cite real URLs, not just Lorekeeper).
    - Call `callEmitWizardTake()` (generated from the `emitWizardTake` toolcall, which
-     declares the model id and `max_tokens`) against Anthropic as a streamed call with
+     declares the model id, effort and `max_tokens`) against Anthropic as a streamed call with
      fine-grained tool streaming on. Text the model writes is sent as `event: wizard_delta`
      frames (`wizardDeltaFrame`) before the answer is checked. Per-wizard try/catch: on
      success, emit `event: wizard` SSE frame with the checked answer (it replaces the

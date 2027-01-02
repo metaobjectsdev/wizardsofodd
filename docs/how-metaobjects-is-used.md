@@ -149,7 +149,7 @@ was checked against), and says so in its header:
 | Generator | Emits | Why no shipped generator covers it |
 |---|---|---|
 | `compositionLoaders` (`codegen/generators/`) | `Council.queries.ts`: `findCouncilById` + `findCouncilWithTurns` | stock `queries` emits full CRUD for every entity, has no verb filter and no composition loader |
-| `structuredCompletion` | `toolcalls.ts`: forced `tool_use` wrappers with the toolcall's `@model` and `@maxTokens`, retry and fallback | nothing shipped reads `template.toolcall`; the shipped LLM generators parse a `template.prompt` text reply |
+| `structuredCompletion` | `toolcalls.ts`: `tool_use` wrappers with the toolcall's `@model`, `@effort`, and `@maxTokens`, retry and fallback | nothing shipped reads `template.toolcall`; the shipped LLM generators parse a `template.prompt` text reply |
 | `sseFrames` | `council-frames.ts` | `template.streamFrame` is project-local vocabulary |
 | `lineageMappers` | `*.lineage.ts` copies along field `extends` | no shipped generator maps between related objects |
 | `mustacheTemplates` | `templates.ts`, the template text inlined for a Worker | shipped render handles resolve text through a provider at runtime |

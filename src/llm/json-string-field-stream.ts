@@ -1,5 +1,5 @@
 // Incremental extractor for one top-level string field of a streaming JSON
-// object (such as Anthropic's `input_json_delta` chunks for a forced tool call).
+// object (such as Anthropic's `input_json_delta` chunks for a tool call).
 //
 // Keeps a small state machine across arbitrary chunk boundaries so:
 //   - JSON escape sequences (\", \\, \n, \t, \uXXXX) split across chunks decode cleanly
