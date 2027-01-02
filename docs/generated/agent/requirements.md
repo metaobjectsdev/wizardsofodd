@@ -88,7 +88,7 @@ Read this before adding a capability, and before extending anything that looks l
 - `SharingAndPrivacy.AskerStaysPrivate` (`functional`) — A shared council never shows the visitor's ID or the fingerprint of their address
 - `SharingAndPrivacy.NoRawAddress` (`functional`) — The site keeps a shortened fingerprint of a visitor's internet address, never the address itself
 - `SharingAndPrivacy.NotInSearchEngines` (`functional`) — A shared page asks search engines not to list it
-- `SharingAndPrivacy.ShareLink` (`functional`) — Anyone with the link to a finished council can read the question, every answer and the verdict
+- `SharingAndPrivacy.ShareLink` (`functional`) — Anyone with the link to a finished council can read the question, every answer and the verdict, and a link to an interrupted council with kept answers shows the question, those answers and an interruption notice
 - `SharingAndPrivacy.TextStaysText` (`functional`) — Code hidden in an answer is shown as text and never runs in the reader's browser
 - `SpendingCaps.BurstStop` (`functional`) — When spending within an hour passes the hourly burst cap, the site closes itself until midnight UTC
 - `SpendingCaps.DailyCap` (`functional`) — The site spends no more than its daily spending cap on answers
@@ -562,9 +562,9 @@ What others see when a council is shared, and what stays hidden about the person
 
 `functional` · **L4** · status: `live`
 
-Anyone with the link to a finished council can read the question, every answer and the verdict
+Anyone with the link to a finished council can read the question, every answer and the verdict, and a link to an interrupted council with kept answers shows the question, those answers and an interruption notice
 
-**Counterexample:** A link that opens a page without the answers
+**Counterexample:** A link that opens a page without the saved answers
 
 **Implemented by:** `wizardsofodd::Council`, `wizardsofodd::CouncilTurn`, `wizardsofodd::SharedCouncil`, `wizardsofodd::SharedTurn`, `wizardsofodd::councilFrame`
 

@@ -361,7 +361,7 @@ metadata:
               counterexample: "A visitor whose phone locks after the first wizard and finds no verdict at the saved link, or a detached council left running, holding a reservation, or bypassing limits"
               description: "Once disconnected, the Worker runs under a single detached deadline safely before Cloudflare's 30-second waitUntil limit: while enough time remains for another wizard and the verdict the next wizard speaks, otherwise the Clerk writes the verdict from the answers already given (or uses the existing nobody-answered ending if none exist). Any call still running at the deadline is aborted, billed at worst case, and the council closes as interrupted with its reservation released."
               implementedBy: ["wizardsofodd::Council", "wizardsofodd::SpendLedger"]
-              notes: "Proven by test/spend-guard.test.ts detached-council tests ('finishes the council, saves the verdict, and settles full cost when a visitor leaves mid-stream', 'hands kept answers to the Clerk when too little detached time remains for another wizard and the verdict', 'uses the nobody-answered ending without calling the Clerk when no wizard answered and detached time runs short', 'aborts a hanging model call at the detached deadline, keeps finished answers, books worst-case cost, and releases the reservation', 'still enforces mid-council limits after the visitor leaves') and test/council-endpoint.test.ts."
+              notes: "Proven by test/spend-guard.test.ts detached-council tests ('finishes the council, saves the verdict, and settles full cost when a visitor leaves mid-stream', 'hands kept answers to the Clerk when too little detached time remains for another wizard and the verdict', 'uses the nobody-answered ending without calling the Clerk when no wizard answered and detached time runs short', 'aborts a hanging model call at the detached deadline, keeps finished answers, books worst-case cost, and releases the reservation', 'still enforces mid-council limits after the visitor leaves'), test/council-endpoint.test.ts, test/share-page.test.ts, and test/share-endpoint.test.ts."
     - requirement.functional:
         name: BotCheck
         description: "The check each question has to pass, and what happens to an address that keeps failing it."
@@ -412,10 +412,10 @@ metadata:
               title: "A council has its own link"
               level: 4
               status: live
-              statement: "Anyone with the link to a finished council can read the question, every answer and the verdict"
-              counterexample: "A link that opens a page without the answers"
+              statement: "Anyone with the link to a finished council can read the question, every answer and the verdict, and a link to an interrupted council with kept answers shows the question, those answers and an interruption notice"
+              counterexample: "A link that opens a page without the saved answers"
               implementedBy: ["wizardsofodd::Council", "wizardsofodd::CouncilTurn", "wizardsofodd::SharedCouncil", "wizardsofodd::SharedTurn", "wizardsofodd::councilFrame"]
-              notes: "Proven by test/share-endpoint.test.ts 'returns 200 with HTML for a complete council'; test/share-page.test.ts 'renders each wizard turn'; test/share-page.test.ts 'renders the verdict markdown + stance'; test/council-endpoint.test.ts 'emits an event: council frame carrying a slug before any wizard frame'."
+              notes: "Proven by test/share-endpoint.test.ts ('returns 200 with HTML for a complete council', 'renders kept answers and an interruption notice for an interrupted council with turns', 'renders a plain interruption page without mentioning takes above when an error council has no turns'), test/share-page.test.ts, and test/council-endpoint.test.ts 'emits an event: council frame carrying a slug before any wizard frame'."
           - requirement.functional:
               name: AskerStaysPrivate
               title: "The asker stays private"
