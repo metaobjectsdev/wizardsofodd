@@ -47,7 +47,7 @@ A single Cloudflare Worker handles everything:
         │                                                          │
         └─────────────────────┬────────────────────────────────────┘
                               │
-                              │ (one search call before the wizard loop)
+                              │ (one search call, in the background of the wizard loop)
                               ▼
                   ┌───────────────────────┐
                   │ searxng.example.com    │
@@ -75,11 +75,15 @@ A single Cloudflare Worker handles everything:
    and reserves the council's worst-case cost (`src/spend/ledger.ts`). As calls
    finish, the meter moves their priced `usage` from reserved to spent and ends the
    council early if a cap is reached. See [ADR-0008](./adr/0008-cost-defenses.md).
-4. **Begin SSE stream** — `text/event-stream`, no cache.
-5. **Search ONCE** — pre-fetch `SearchResult[]` from `searxng.example.com` (with
-   CF Access service-token headers, plus a Bearer token when `SEARCH_API_TOKEN` is
-   set). Three-second timeout; failure is logged and returns `[]` gracefully.
-   See [ADR-0004](./adr/0004-searxng-via-cf-access.md).
+4. **Begin SSE stream** — `text/event-stream`, no cache. While a wait is silent
+   (search, a wizard, or the verdict), the stream sends a `: waiting` comment line
+   about every 5 seconds; it carries no frame.
+5. **Search in the background** — one `SearchResult[]` fetch from `searxng.example.com`
+   (with CF Access service-token headers, plus a Bearer token when `SEARCH_API_TOKEN` is
+   set) starts at once and runs alongside the wizard loop. Three-second timeout; failure
+   is logged and returns `[]` gracefully. A wizard marked `usesSearch` (The Lorekeeper)
+   waits for it before speaking; every other wizard starts immediately and receives the
+   sources once the search has settled. See [ADR-0004](./adr/0004-searxng-via-cf-access.md).
 6. **Wizard loop (one iteration per selected wizard — 5 by default of a 10-persona roster)** — for each persona:
    - Build system prompt (`buildWizardSystem`): identity + voice +
      bickers-with + the wizard's structured cognitive technique block + refusal
@@ -88,10 +92,13 @@ A single Cloudflare Worker handles everything:
      wizard's reply (so wizards can react to each other) + the shared sources
      block (so any wizard can cite real URLs, not just Lorekeeper).
    - Call `callEmitWizardTake()` (generated from the `emitWizardTake` toolcall, which
-     declares the model id and `max_tokens`) against Anthropic. Per-wizard try/catch: on success,
-     emit `event: wizard` SSE frame and push the turn into `prior`; on throw,
-     emit `event: error` with an in-character "lost in thought" message and
-     skip pushing.
+     declares the model id and `max_tokens`) against Anthropic as a streamed call with
+     fine-grained tool streaming on. Text the model writes is sent as `event: wizard_delta`
+     frames (`wizardDeltaFrame`) before the answer is checked. Per-wizard try/catch: on
+     success, emit `event: wizard` SSE frame with the checked answer (it replaces the
+     streamed text) and push the turn into `prior`; on throw, emit `event: error` with an
+     in-character "lost in thought" message (the streamed text is cleared) and skip pushing.
+     Cut-off or invalid tool JSON counts as a malformed reply and is retried once.
 7. **Verdict synthesis** — `buildVerdictSystem` instructs the Clerk to follow a
    4-point structure: **Convergence → Real disagreements → Relevance weighting →
    Calibrated confidence** (with explicit `High confidence: <x>` / `Open
@@ -138,9 +145,12 @@ React 18 SPA, Vite-bundled, no framework router (just route-on-URL in
 
 - `useCouncilStream` hook reads SSE frames from `POST /api/council`, parses
   them via `parseSseStream` (handles partial frames buffered across chunk
-  boundaries, skips unparseable frames without aborting), narrows each to the
-  generated `CouncilFrame` union with `toCouncilFrame` (dropping events this
-  build doesn't declare), and reduces a council state machine.
+  boundaries, ignores `: waiting` comment lines, skips unparseable frames without
+  aborting), narrows each to the generated `CouncilFrame` union with
+  `toCouncilFrame` (dropping events this build doesn't declare), and reduces a
+  council state machine. If the stream ends without `done` or goes silent, the hook
+  polls the saved council by slug instead of starting another one; the timing
+  constants are declared in `src/web/hooks/useCouncilStream.ts`.
 - `WizardCard` and `VerdictCard` render the structured payload directly
   from the codegen'd `WizardOutput` / `VerdictOutput` types — `renderMarkdownLite`
   escape-then-render still handles wizard prose (no XSS surface).
