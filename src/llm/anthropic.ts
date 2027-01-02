@@ -81,6 +81,8 @@ export interface CompleteStructuredParams<T> {
   toolSchema: z.ZodType<T>;
   /** Whole-call time limit in ms; defaults to ANTHROPIC_CALL_TIMEOUT_MS (3 minutes). */
   timeoutMs?: number;
+  /** Optional external abort signal (e.g. detached-council deadline) that stops the call early. */
+  signal?: AbortSignal;
 }
 
 export type StreamStructuredEvent<T> =
@@ -147,9 +149,10 @@ async function readErrorDetail(
   res: Response,
   deadlineAt: number,
   ac: AbortController,
+  signal?: AbortSignal,
 ): Promise<string> {
   const remainingMs = deadlineAt - Date.now();
-  if (remainingMs <= 0) {
+  if (remainingMs <= 0 || signal?.aborted) {
     ac.abort();
     void res.body?.cancel().catch(() => {});
     return "";
@@ -163,6 +166,7 @@ async function readErrorDetail(
         void res.body?.cancel().catch(() => {});
       },
       "Anthropic error body timed out",
+      signal,
     );
   } catch {
     return "";
@@ -170,6 +174,9 @@ async function readErrorDetail(
 }
 
 export async function completeStructured<T>(params: CompleteStructuredParams<T>): Promise<T> {
+  if (params.signal?.aborted) {
+    throw new AnthropicTransportError("Anthropic call aborted before request", 504);
+  }
   const doFetch = params.fetchImpl ?? fetch;
   const totalTimeoutMs = params.timeoutMs ?? ANTHROPIC_CALL_TIMEOUT_MS;
   const deadlineAt = Date.now() + totalTimeoutMs;
@@ -193,20 +200,26 @@ export async function completeStructured<T>(params: CompleteStructuredParams<T>)
     totalTimeoutMs,
     () => ac.abort(),
     `Anthropic request timed out after ${totalTimeoutMs}ms`,
+    params.signal,
   ).catch(costUnknown);
 
   // An HTTP error is not billed.
   if (!res.ok) {
-    const detail = await readErrorDetail(res, deadlineAt, ac);
+    const detail = await readErrorDetail(res, deadlineAt, ac, params.signal);
     throw new AnthropicTransportError(`Anthropic API error ${res.status} ${res.statusText}: ${detail.slice(0, 200)}`, res.status);
   }
 
   const remainingMs = deadlineAt - Date.now();
-  if (remainingMs <= 0) {
+  if (remainingMs <= 0 || params.signal?.aborted) {
     ac.abort();
     void res.body?.cancel().catch(() => {});
     await params.onUsage?.(params.model, null);
-    throw new AnthropicTransportError(`Anthropic response timed out after ${totalTimeoutMs}ms`, 504);
+    throw new AnthropicTransportError(
+      params.signal?.aborted
+        ? "Anthropic call aborted"
+        : `Anthropic response timed out after ${totalTimeoutMs}ms`,
+      504,
+    );
   }
   const data = (await withTimeout(
     res.json(),
@@ -216,6 +229,7 @@ export async function completeStructured<T>(params: CompleteStructuredParams<T>)
       void res.body?.cancel().catch(() => {});
     },
     `Anthropic response timed out after ${totalTimeoutMs}ms`,
+    params.signal,
   ).catch(costUnknown)) as {
     content?: Array<{ type: string; name?: string; input?: unknown }>;
     usage?: AnthropicUsage;
@@ -282,15 +296,47 @@ function withTimeout<R>(
   timeoutMs: number,
   onTimeout: () => void,
   message: string,
+  signal?: AbortSignal,
 ): Promise<R> {
+  if (signal?.aborted) {
+    onTimeout();
+    void promise.catch(() => {});
+    return Promise.reject(new AnthropicTransportError("Anthropic call aborted", 504));
+  }
   return new Promise<R>((resolve, reject) => {
+    let settled = false;
+    const cleanup = () => {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", onAbort);
+    };
+    const onAbort = () => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      onTimeout();
+      reject(new AnthropicTransportError("Anthropic call aborted", 504));
+    };
     const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      cleanup();
       onTimeout();
       reject(new AnthropicTransportError(message, 504));
     }, timeoutMs);
+    signal?.addEventListener("abort", onAbort, { once: true });
     promise.then(
-      (value) => { clearTimeout(timer); resolve(value); },
-      (err) => { clearTimeout(timer); reject(err); },
+      (value) => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        resolve(value);
+      },
+      (err) => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        reject(err);
+      },
     );
   });
 }
@@ -312,6 +358,9 @@ function withTimeout<R>(
 export async function* streamStructured<T>(
   params: StreamStructuredParams<T>,
 ): AsyncGenerator<StreamStructuredEvent<T>> {
+  if (params.signal?.aborted) {
+    throw new AnthropicTransportError("Anthropic call aborted before request", 504);
+  }
   const doFetch = params.fetchImpl ?? fetch;
   const idleTimeoutMs = params.chunkTimeoutMs ?? ANTHROPIC_STREAM_IDLE_TIMEOUT_MS;
   const totalTimeoutMs = params.timeoutMs ?? ANTHROPIC_CALL_TIMEOUT_MS;
@@ -319,6 +368,10 @@ export async function* streamStructured<T>(
   const ac = new AbortController();
 
   const nextWaitWindow = (): { ms: number; message: string } => {
+    if (params.signal?.aborted) {
+      ac.abort();
+      throw new AnthropicTransportError("Anthropic call aborted", 504);
+    }
     const remainingTotalMs = deadlineAt - Date.now();
     if (remainingTotalMs <= 0) {
       ac.abort();
@@ -354,6 +407,7 @@ export async function* streamStructured<T>(
       initialWait.ms,
       () => ac.abort(),
       initialWait.message,
+      params.signal,
     );
   } catch (err) {
     await reportUsage(null);
@@ -366,7 +420,7 @@ export async function* streamStructured<T>(
 
   // An HTTP error is not billed.
   if (!res.ok) {
-    const detail = await readErrorDetail(res, deadlineAt, ac);
+    const detail = await readErrorDetail(res, deadlineAt, ac, params.signal);
     throw new AnthropicTransportError(`Anthropic API error ${res.status} ${res.statusText}: ${detail.slice(0, 200)}`, res.status);
   }
 
@@ -452,6 +506,7 @@ export async function* streamStructured<T>(
             void reader.cancel(new Error(readWait.message)).catch(() => {});
           },
           readWait.message,
+          params.signal,
         );
       } catch (err) {
         if (err instanceof AnthropicTransportError) throw err;

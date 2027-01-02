@@ -534,6 +534,71 @@ describe("POST /api/council persistence (Phase A)", () => {
     expect(wire).toContain("event: done");
   });
 
+  it("lets a connected visitor's council run past 30 seconds without triggering the detached cutoff", async () => {
+    vi.useFakeTimers();
+    const calls: string[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : (input as Request).url;
+      if (!url.startsWith("https://api.anthropic.com/")) {
+        return new Response("no search", { status: 500 });
+      }
+      const body = JSON.parse(String(init?.body ?? "{}"));
+      const toolName: string = body.tools[0].name;
+      calls.push(toolName);
+      // 15s per call × 3 calls = 45s total (well past 25s detached / 30s waitUntil).
+      await new Promise((r) => setTimeout(r, 15_000));
+      if (toolName === "emit_verdict") {
+        return new Response(
+          JSON.stringify({
+            content: [{
+              type: "tool_use",
+              name: toolName,
+              input: { stance: "yes", confidence: 0.85, takeMarkdown: "Connected verdict.", dissents: [], evidenceQuality: "mixed" },
+            }],
+            usage: { input_tokens: 100, output_tokens: 50 },
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      return anthropicSseToolResponse(
+        toolName,
+        { stance: "supports", takeMarkdown: "Connected take.", oneLineSummary: "Connected.", confidence: 0.7, keyClaims: ["a"] },
+        { usage: { input_tokens: 100, output_tokens: 50 } },
+      );
+    });
+
+    const bgTasks: Promise<unknown>[] = [];
+    const ctx = {
+      waitUntil(p: Promise<unknown>) { bgTasks.push(p); },
+      passThroughOnException() {},
+      props: {},
+    } as unknown as ExecutionContext;
+    const res = await worker.fetch(
+      new Request("https://wizardsofodd.com/api/council", {
+        method: "POST",
+        headers: { "content-type": "application/json", "cf-connecting-ip": freshIp() },
+        body: JSON.stringify({ question: "long connected?", cfTurnstileToken: "test-token", wizardIds: ["grumbel", "pib"] }),
+      }),
+      env as Env,
+      ctx,
+    );
+    expect(res.status).toBe(200);
+    const bodyPromise = readAll(res);
+    for (let t = 0; t < 45_000; t += SSE_KEEPALIVE_MS) {
+      await vi.advanceTimersByTimeAsync(SSE_KEEPALIVE_MS);
+    }
+    const wire = await bodyPromise;
+    await Promise.all(bgTasks);
+
+    expect(calls).toEqual(["emit_wizard_take", "emit_wizard_take", "emit_verdict"]);
+    expect(wire.match(/^event: wizard$/gm) ?? []).toHaveLength(2);
+    expect(wire).toContain("Connected verdict.");
+    expect(wire).toContain("event: done");
+    const slug = JSON.parse(wire.match(/event: council\ndata: ({[^\n]+})/)![1]!).id as string;
+    const [council] = await getDb(env).select().from(schema.councils).where(eq(schema.councils.id, slug));
+    expect(council!.status).toBe("complete");
+  });
+
   it("never stores invented citations in D1 when a wizard cites URLs not given to its call", async () => {
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
       const url = typeof input === "string" ? input : input instanceof URL ? input.href : (input as Request).url;

@@ -568,3 +568,183 @@ describe("convene honest sources (citation filtering)", () => {
     ]);
   });
 });
+
+describe("convene detached deadline", () => {
+  it("runs remaining wizards while enough detached time remains, then hands kept answers to the Clerk when time runs short", async () => {
+    const roster = GUILD.slice(0, 3);
+    const ac = new AbortController();
+    let deadline: number | null = null;
+    const seen: SeenCall[] = [];
+    let wizardCalls = 0;
+
+    const fetchImpl = (async (_url: unknown, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body ?? "{}"));
+      const toolName: string = body.tools[0].name;
+      const userContent: string = body.messages[0]?.content ?? "";
+      seen.push({ toolName, systemRaw: body.system, systemText: "", userContent });
+      if (toolName === "emit_wizard_take") {
+        wizardCalls += 1;
+        if (wizardCalls === 1) {
+          // Visitor disconnects right after wizard 1 with plenty of time for wizard 2 + verdict.
+          deadline = Date.now() + 25_000;
+        } else if (wizardCalls === 2) {
+          // After wizard 2, less than minRemainingForWizardMs (15s) remains -> skip wizard 3, call Clerk.
+          deadline = Date.now() + 10_000;
+        }
+        return anthropicSseToolResponse("emit_wizard_take", TAKE_INPUT);
+      }
+      return toolResponse("emit_verdict", VERDICT);
+    }) as unknown as typeof fetch;
+
+    const events: CouncilEvent[] = [];
+    for await (const ev of convene({
+      question: "detached?",
+      apiKey: "x",
+      wizards: roster,
+      fetchImpl,
+      detached: { deadlineAt: () => deadline, signal: ac.signal, minRemainingForWizardMs: 15_000 },
+    })) {
+      events.push(ev);
+    }
+
+    expect(seen.map((c) => c.toolName)).toEqual(["emit_wizard_take", "emit_wizard_take", "emit_verdict"]);
+    expect(events.filter((e) => e.event === "wizard")).toHaveLength(2);
+    const last = events[events.length - 1];
+    expect(last?.event).toBe("verdict");
+    if (last?.event === "verdict") expect(last.data.verdict.takeMarkdown).toBe("the verdict");
+  });
+
+  it("uses the existing nobody-answered ending without calling the Clerk when no wizard answered and detached time runs short", async () => {
+    const roster = GUILD.slice(0, 2);
+    const ac = new AbortController();
+    let deadline: number | null = null;
+    const seen: SeenCall[] = [];
+
+    const fetchImpl = (async (_url: unknown, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body ?? "{}"));
+      const toolName: string = body.tools[0].name;
+      seen.push({ toolName, systemRaw: body.system, systemText: "", userContent: "" });
+      // Wizard 1 fails normally and leaves < 15s remaining.
+      deadline = Date.now() + 10_000;
+      return new Response("down", { status: 500 });
+    }) as unknown as typeof fetch;
+
+    const events: CouncilEvent[] = [];
+    for await (const ev of convene({
+      question: "nobody?",
+      apiKey: "x",
+      wizards: roster,
+      fetchImpl,
+      detached: { deadlineAt: () => deadline, signal: ac.signal, minRemainingForWizardMs: 15_000 },
+    })) {
+      events.push(ev);
+    }
+
+    expect(seen.map((c) => c.toolName)).toEqual(["emit_wizard_take"]);
+    expect(events.filter((e) => e.event === "error")).toHaveLength(1);
+    const last = events[events.length - 1];
+    expect(last?.event).toBe("verdict");
+    if (last?.event === "verdict") {
+      expect(last.data.verdict.stance).toBe("unanswerable");
+      expect(last.data.verdict.takeMarkdown).toMatch(/no wizard/i);
+    }
+  });
+
+  it("stops without emitting an error turn or verdict when the detached signal aborts a hanging wizard", async () => {
+    const roster = GUILD.slice(0, 2);
+    const ac = new AbortController();
+    let deadline: number | null = null;
+    let calls = 0;
+
+    const fetchImpl = ((_url: unknown, init?: RequestInit) => {
+      calls += 1;
+      if (calls === 1) {
+        deadline = Date.now() + 25_000;
+        return Promise.resolve(anthropicSseToolResponse("emit_wizard_take", TAKE_INPUT));
+      }
+      // Wizard 2 hangs until the detached signal fires.
+      queueMicrotask(() => ac.abort());
+      return new Promise<Response>(() => {
+        init?.signal?.addEventListener("abort", () => {});
+      });
+    }) as unknown as typeof fetch;
+
+    const events: CouncilEvent[] = [];
+    for await (const ev of convene({
+      question: "hang?",
+      apiKey: "x",
+      wizards: roster,
+      fetchImpl,
+      detached: { deadlineAt: () => deadline, signal: ac.signal },
+    })) {
+      events.push(ev);
+    }
+
+    expect(calls).toBe(2);
+    expect(events.filter((e) => e.event === "wizard")).toHaveLength(1);
+    expect(events.filter((e) => e.event === "error")).toHaveLength(0);
+    expect(events.filter((e) => e.event === "verdict")).toHaveLength(0);
+  });
+
+  it("stops without emitting a synthetic verdict when the detached signal aborts a hanging Clerk call", async () => {
+    const roster = GUILD.slice(0, 1);
+    const ac = new AbortController();
+    let deadline: number | null = null;
+
+    const fetchImpl = ((_url: unknown, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body ?? "{}"));
+      const toolName: string = body.tools[0].name;
+      if (toolName === "emit_wizard_take") {
+        deadline = Date.now() + 10_000;
+        return Promise.resolve(anthropicSseToolResponse("emit_wizard_take", TAKE_INPUT));
+      }
+      queueMicrotask(() => ac.abort());
+      return new Promise<Response>(() => {});
+    }) as unknown as typeof fetch;
+
+    const events: CouncilEvent[] = [];
+    for await (const ev of convene({
+      question: "verdict hang?",
+      apiKey: "x",
+      wizards: roster,
+      fetchImpl,
+      detached: { deadlineAt: () => deadline, signal: ac.signal },
+    })) {
+      events.push(ev);
+    }
+
+    expect(events.filter((e) => e.event === "wizard")).toHaveLength(1);
+    expect(events.filter((e) => e.event === "verdict")).toHaveLength(0);
+  });
+
+  it("stops without calling the model when the detached signal aborts while a usesSearch wizard waits on search", async () => {
+    const roster = GUILD.filter((w) => w.id === "lorekeeper");
+    const ac = new AbortController();
+    const deadline = Date.now() + 25_000;
+    let modelCalls = 0;
+
+    const searchClient = () => {
+      queueMicrotask(() => ac.abort());
+      return new Promise<SearchResult[]>(() => {});
+    };
+    const fetchImpl = (async () => {
+      modelCalls += 1;
+      return anthropicSseToolResponse("emit_wizard_take", TAKE_INPUT);
+    }) as unknown as typeof fetch;
+
+    const events: CouncilEvent[] = [];
+    for await (const ev of convene({
+      question: "search hang?",
+      apiKey: "x",
+      wizards: roster,
+      search: searchClient,
+      fetchImpl,
+      detached: { deadlineAt: () => deadline, signal: ac.signal },
+    })) {
+      events.push(ev);
+    }
+
+    expect(modelCalls).toBe(0);
+    expect(events).toEqual([]);
+  });
+});

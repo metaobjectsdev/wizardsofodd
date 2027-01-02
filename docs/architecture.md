@@ -104,7 +104,18 @@ A single Cloudflare Worker handles everything:
    4-point structure: **Convergence → Real disagreements → Relevance weighting →
    Calibrated confidence** (with explicit `High confidence: <x>` / `Open
    question: <y>` closing lines). On throw, emit a graceful fallback verdict.
-8. **Close** — emit `event: done`, close the stream.
+8. **Close (and detached continuation)** — emit `event: done`, close the stream.
+   If the visitor disconnects mid-stream (for example, their phone locks), the
+   Worker keeps running inside `ctx.waitUntil` under one detached end time
+   (`DETACHED_COUNCIL_TIMEOUT_MS` = 25s, safely before Cloudflare's 30s
+   `waitUntil` limit). While at least `DETACHED_WIZARD_MIN_REMAINING_MS` (15s)
+   remains, the next wizard speaks under the same `budget.mayCall` checks; when
+   less remains, no new wizard starts and the Clerk writes the verdict from the
+   answers already persisted (or uses the existing "nobody answered" ending if
+   none exist). Any call still running at the 25s end time is aborted by the
+   Worker, billed at its worst-case attempt reserve, and the council closes as
+   `error` with its kept turns preserved and its remaining reservation released.
+   Nothing changes while the visitor stays connected.
 
 As the stream proceeds, the orchestrator writes an `insertCouncil` row, then
 `recordWizardTurn` per wizard, and `finalizeCouncil` after the verdict — all
@@ -194,6 +205,7 @@ historical parallels). See [ADR-0004](./adr/0004-searxng-via-cf-access.md).
 | Search call fails / times out | Empty `SearchResult[]` returned; wizards proceed; Lorekeeper's prompt lampshades "my tower's library is unreachable today" |
 | A gate or limit refuses | 429 with in-character message; no council row, no LLM call |
 | A spend cap is reached mid-council | No further LLM call; the council closes with a fixed, unpaid verdict |
+| Visitor disconnects mid-council | Worker continues in `waitUntil` for up to 25s (safely under Cloudflare's 30s limit) under the same spend limits: runs remaining wizards while ≥15s remain, then hands kept answers to the Clerk (or uses the "nobody answered" ending); aborts any call still running at 25s, books worst-case cost, marks `error`, and releases the remaining reservation |
 | The limit rows cannot be read from D1 (including D1 being down) | 429 with the closed-Guild message; no LLM call |
 | KV unavailable, or a later D1 step fails before the council opens | The question is refused with a 500; no LLM call |
 

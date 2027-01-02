@@ -28,7 +28,7 @@ Read this before adding a capability, and before extending anything that looks l
 | `wizardsofodd::SharedCouncil` | `object.value` | `SharingAndPrivacy.ShareLink` L4 (live)<br>`SharingAndPrivacy.AskerStaysPrivate` L4 (live)<br>`SharingAndPrivacy.NotInSearchEngines` L4 (live) |
 | `wizardsofodd::SharedTurn` | `object.value` | `SharingAndPrivacy.ShareLink` L4 (live)<br>`SharingAndPrivacy.AskerStaysPrivate` L4 (live) |
 | `wizardsofodd::SourceLens` | `object.value` | `WebSearch.OneSharedSearch` L4 (live)<br>`WebSearch.SearchMissing` L4 (live) |
-| `wizardsofodd::SpendLedger` | `object.entity` | `HonestFailure.StoresDown` L4 (live)<br>`DailyLimits.NoSlippingThrough` L4 (live) |
+| `wizardsofodd::SpendLedger` | `object.entity` | `HonestFailure.StoresDown` L4 (live)<br>`DailyLimits.NoSlippingThrough` L4 (live)<br>`SpendingCaps.VisitorLeaves` L4 (live) |
 | `wizardsofodd::SpendLedger.councils` | `field.int` | `DailyLimits.PerVisitor` L5 (live)<br>`DailyLimits.PerAddress` L5 (live)<br>`DailyLimits.WholeSite` L5 (live) |
 | `wizardsofodd::SpendLedger.reservedMicroUsd` | `field.long` | `SpendingCaps.DailyCap` L5 (live)<br>`SpendingCaps.MonthlyCap` L5 (live) |
 | `wizardsofodd::SpendLedger.spentMicroUsd` | `field.long` | `SpendingCaps.DailyCap` L5 (live)<br>`SpendingCaps.MonthlyCap` L5 (live)<br>`SpendingCaps.SourceCap` L5 (live)<br>`SpendingCaps.SpendWarning` L5 (live) |
@@ -96,7 +96,7 @@ Read this before adding a capability, and before extending anything that looks l
 - `SpendingCaps.OffSwitch` (`functional`) — The operator can close the site to questions at once, without a new release
 - `SpendingCaps.SourceCap` (`functional`) — A visitor or address that has reached its daily spending cap waits until midnight UTC
 - `SpendingCaps.SpendWarning` (`functional`) — The spending check raises the alarm at the daily or monthly warning level and never states an amount
-- `SpendingCaps.VisitorLeaves` (`functional`) — When the visitor closes the page, the site stops paying for further answers
+- `SpendingCaps.VisitorLeaves` (`functional`) — When the visitor leaves mid-council, the council keeps running within its detached time limit under the same spending caps so the saved link has a verdict, or stops cleanly with its kept answers, settled cost and released reservation
 - `WebSearch.LorekeeperAdmitsIt` (`functional`) — Without sources, the Lorekeeper says that the library cannot be reached instead of citing a source as checked
 - `WebSearch.OneSharedSearch` (`functional`) — The question is searched once in the background; any wizard marked usesSearch waits for it, and every wizard starting after it finishes gets the same sources
 - `WebSearch.SearchMissing` (`functional`) — When the search is missing, slow or broken, the council goes on without sources
@@ -500,13 +500,13 @@ The spending check raises the alarm at the daily or monthly warning level and ne
 
 `functional` · **L4** · status: `live`
 
-When the visitor closes the page, the site stops paying for further answers
+When the visitor leaves mid-council, the council keeps running within its detached time limit under the same spending caps so the saved link has a verdict, or stops cleanly with its kept answers, settled cost and released reservation
 
-**Counterexample:** A council that is paid for to the end with nobody reading
+**Counterexample:** A visitor whose phone locks after the first wizard and finds no verdict at the saved link, or a detached council left running, holding a reservation, or bypassing limits
 
-The answer being written at that moment is still paid for.
+Once disconnected, the Worker runs under a single detached deadline safely before Cloudflare's 30-second waitUntil limit: while enough time remains for another wizard and the verdict the next wizard speaks, otherwise the Clerk writes the verdict from the answers already given (or uses the existing nobody-answered ending if none exist). Any call still running at the deadline is aborted, billed at worst case, and the council closes as interrupted with its reservation released.
 
-**Implemented by:** `wizardsofodd::Council`
+**Implemented by:** `wizardsofodd::Council`, `wizardsofodd::SpendLedger`
 
 ### BotCheck
 

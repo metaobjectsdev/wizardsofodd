@@ -27,6 +27,8 @@ export interface SearchParams {
    * Independent of the CF Access headers, so both can be sent together.
    */
   searchApiToken?: string;
+  /** Optional external abort signal (e.g. detached-council deadline). */
+  signal?: AbortSignal;
 }
 
 // Placeholder for local dev only — production sets the SEARCH_URL secret. An
@@ -44,6 +46,7 @@ const MAX_RESULTS = 5;
  * include request headers, credentials or the query string.
  */
 export async function search(params: SearchParams): Promise<SearchResult[]> {
+  if (params.signal?.aborted) return [];
   const doFetch = params.fetchImpl ?? fetch;
   const base = params.searchUrl ?? DEFAULT_SEARCH_URL;
   const token = params.searchApiToken?.trim();
@@ -55,6 +58,8 @@ export async function search(params: SearchParams): Promise<SearchResult[]> {
   if (token) headers["Authorization"] = `Bearer ${token}`;
 
   const controller = new AbortController();
+  const onExternalAbort = () => controller.abort();
+  params.signal?.addEventListener("abort", onExternalAbort, { once: true });
   const timeout = setTimeout(() => controller.abort(), params.timeoutMs ?? DEFAULT_TIMEOUT_MS);
   let target = "(invalid search URL)";
   let queryString = "";
@@ -89,6 +94,7 @@ export async function search(params: SearchParams): Promise<SearchResult[]> {
     return [];
   } finally {
     clearTimeout(timeout);
+    params.signal?.removeEventListener("abort", onExternalAbort);
   }
 }
 

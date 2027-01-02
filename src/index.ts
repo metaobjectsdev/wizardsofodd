@@ -6,7 +6,7 @@ import { GUILD } from "./personas/generated/guild";
 import { search } from "./llm/web-search";
 import { verifyTurnstile } from "./middleware/turnstile";
 import { blockIp, closedState, hashIp, isBlocked } from "./spend/controls";
-import { MAX_WIZARDS_PER_COUNCIL, SSE_KEEPALIVE_MS } from "./config/council-limits";
+import { DETACHED_COUNCIL_TIMEOUT_MS, MAX_WIZARDS_PER_COUNCIL, SSE_KEEPALIVE_MS } from "./config/council-limits";
 import { admitCouncil, countTurnstileFailure, releaseReservation, type Admission, type RefusalReason } from "./spend/ledger";
 import { councilReserveMicroUsd, readLimits, type SpendLimits } from "./spend/limits";
 import { CouncilMeter } from "./spend/meter";
@@ -184,10 +184,27 @@ app.post("/api/council", async (c) => {
   const encoder = new TextEncoder();
   const keepaliveBytes = encoder.encode(": waiting\n\n");
   let clientGone = c.req.raw.signal.aborted;
-  const onAbort = () => {
+  let detachedDeadlineAt: number | null = null;
+  let detachedTimer: ReturnType<typeof setTimeout> | null = null;
+  const detachedAbort = new AbortController();
+  let keepalive: ReturnType<typeof setInterval> | null = null;
+  let runFinished = false;
+
+  const markClientGone = () => {
     clientGone = true;
+    if (runFinished || detachedDeadlineAt !== null) return;
+    // Count one end time from when the visitor leaves, safely before
+    // Cloudflare's 30s waitUntil limit so we stop hanging calls and settle cleanly.
+    detachedDeadlineAt = Date.now() + DETACHED_COUNCIL_TIMEOUT_MS;
+    if (keepalive !== null) {
+      clearInterval(keepalive);
+      keepalive = null;
+    }
+    detachedTimer = setTimeout(() => {
+      detachedAbort.abort();
+    }, DETACHED_COUNCIL_TIMEOUT_MS);
   };
-  c.req.raw.signal.addEventListener("abort", onAbort, { once: true });
+  c.req.raw.signal.addEventListener("abort", markClientGone, { once: true });
   const run = async (controller: ReadableStreamDefaultController<Uint8Array>) => {
     let lastWriteAt = Date.now();
     const enqueue = (bytes: Uint8Array) => {
@@ -196,32 +213,49 @@ app.post("/api/council", async (c) => {
         controller.enqueue(bytes);
         lastWriteAt = Date.now();
       } catch {
-        clientGone = true;
+        markClientGone();
       }
     };
     // Every frame on the wire is a generated CouncilFrame (metaobjects/sse-frames/).
     const send = (frame: CouncilFrame) => {
       enqueue(encoder.encode(encodeCouncilFrame(frame)));
     };
-    send({ event: COUNCIL_EVENTS.council, data: { id: slug } });
-    // Send an SSE comment line (`: waiting`) every ~5s while waiting on search,
-    // a wizard, or the Clerk's verdict so proxies and the page know the stream is alive.
-    const keepalive = setInterval(() => {
-      if (clientGone) return;
-      if (Date.now() - lastWriteAt >= SSE_KEEPALIVE_MS) {
-        enqueue(keepaliveBytes);
-      }
-    }, SSE_KEEPALIVE_MS);
     try {
+      if (clientGone) {
+        markClientGone();
+      }
+      send({ event: COUNCIL_EVENTS.council, data: { id: slug } });
+      // Send an SSE comment line (`: waiting`) every ~5s while waiting on search,
+      // a wizard, or the Clerk's verdict so proxies and the page know the stream is alive.
+      if (!clientGone) {
+        keepalive = setInterval(() => {
+          if (clientGone) return;
+          if (Date.now() - lastWriteAt >= SSE_KEEPALIVE_MS) {
+            enqueue(keepaliveBytes);
+          }
+        }, SSE_KEEPALIVE_MS);
+      }
       const searchClient = (q: string) => search({
         query: q,
         searchUrl: c.env.SEARCH_URL,
         cfAccessClientId: c.env.CF_ACCESS_CLIENT_ID,
         cfAccessClientSecret: c.env.CF_ACCESS_CLIENT_SECRET,
         searchApiToken: c.env.SEARCH_API_TOKEN,
+        signal: detachedAbort.signal,
       });
       let ordinal = 0;
-      for await (const frame of convene({ question, apiKey, search: searchClient, wizards: roster, budget })) {
+      let finalized = false;
+      for await (const frame of convene({
+        question,
+        apiKey,
+        search: searchClient,
+        wizards: roster,
+        budget,
+        detached: {
+          deadlineAt: () => detachedDeadlineAt,
+          signal: detachedAbort.signal,
+        },
+      })) {
         // Persist finished turns and verdict first, then forward the same frame
         // to the client. `wizard_delta` frames are transient and never stored.
         if (frame.event === COUNCIL_EVENTS.wizard) {
@@ -230,14 +264,14 @@ app.post("/api/council", async (c) => {
           await recordErrorTurn(db, slug, { ordinal: ++ordinal, ...frame.data });
         } else if (frame.event === COUNCIL_EVENTS.verdict) {
           await finalizeCouncil(db, slug, frame.data.verdict);
+          finalized = true;
         }
         send(frame);
-        // Nobody is listening any more: let the current wizard call finish and
-        // book its real tokens, then stop before paying for further answers.
-        if (clientGone && frame.event !== COUNCIL_EVENTS.wizard_delta) {
-          await setCouncilError(db, slug);
-          break;
-        }
+      }
+      // Detached deadline hit before a verdict could be reached: mark the open
+      // council interrupted while keeping every answer already persisted.
+      if (!finalized) {
+        await setCouncilError(db, slug);
       }
     } catch (err) {
       console.error("[council] stream error", err);
@@ -251,8 +285,16 @@ app.post("/api/council", async (c) => {
         data: { wizardId: "_stream", wizardName: "The Guild", reason: "The tower went dark unexpectedly." },
       });
     } finally {
-      clearInterval(keepalive);
-      c.req.raw.signal.removeEventListener("abort", onAbort);
+      runFinished = true;
+      if (keepalive !== null) {
+        clearInterval(keepalive);
+        keepalive = null;
+      }
+      if (detachedTimer !== null) {
+        clearTimeout(detachedTimer);
+        detachedTimer = null;
+      }
+      c.req.raw.signal.removeEventListener("abort", markClientGone);
       // If this fails the reservation stays held until the day ends, which errs
       // on the side of spending less.
       await budget.close().catch((err: unknown) => console.error("[spend] could not release a reservation", err));
@@ -268,11 +310,12 @@ app.post("/api/council", async (c) => {
   };
   const stream = new ReadableStream<Uint8Array>({
     start(controller) {
-      // waitUntil lets a council whose visitor left finish its current call and settle.
+      // waitUntil lets a council whose visitor left finish within its detached
+      // time budget and settle its cost, status, and reservation cleanly.
       c.executionCtx.waitUntil(run(controller));
     },
     cancel() {
-      clientGone = true;
+      markClientGone();
     },
   });
 

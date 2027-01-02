@@ -10,7 +10,7 @@
             {
               "operation.command": {
                 "name": "askCouncil",
-                "@description": "POST /api/council: runs a council on one question and streams each wizard's answer, then the verdict. No login; the bot check and the daily limits decide who gets an answer.",
+                "@description": "POST /api/council: runs a council on one question and streams each wizard's answer, then the verdict. If the visitor disconnects mid-stream, the Worker keeps running in waitUntil within its detached time limit so the saved link has the verdict, or closes cleanly with its kept answers, settled cost and released reservation. No login; the bot check and the daily limits decide who gets an answer.",
                 "@public": true
               }
             }

@@ -803,4 +803,114 @@ describe("streamStructured + streamEmitWizardTake", () => {
     expect(calls).toBe(1);
     expect(usages).toEqual([null]);
   });
+
+  it("aborts completeStructured and streamStructured immediately when external signal fires, books unknown usage once, and does NOT retry", async () => {
+    for (const mode of ["complete-fetch", "complete-body", "stream-fetch", "stream-body"] as const) {
+      let calls = 0;
+      let fetchAborted = false;
+      let streamCancelled = false;
+      const usages: Array<AnthropicUsage | null> = [];
+      const external = new AbortController();
+
+      const fetchImpl = ((_url: unknown, init?: RequestInit) => {
+        calls += 1;
+        init?.signal?.addEventListener("abort", () => { fetchAborted = true; });
+        if (mode === "complete-fetch" || mode === "stream-fetch") {
+          queueMicrotask(() => external.abort());
+          return new Promise<Response>(() => {});
+        }
+        if (mode === "complete-body") {
+          const hanging = new ReadableStream<Uint8Array>({
+            start(c) {
+              c.enqueue(encoder.encode('{"content":['));
+            },
+            pull() {
+              external.abort();
+            },
+            cancel() { streamCancelled = true; },
+          });
+          return Promise.resolve(new Response(hanging, { status: 200, headers: { "content-type": "application/json" } }));
+        }
+        const hangingSse = new ReadableStream<Uint8Array>({
+          start(c) {
+            c.enqueue(sseFrame("message_start", { type: "message_start", message: { usage: { input_tokens: 100, output_tokens: 1 } } }));
+          },
+          pull() {
+            external.abort();
+          },
+          cancel() { streamCancelled = true; },
+        });
+        return Promise.resolve(new Response(hangingSse, { status: 200, headers: { "content-type": "text/event-stream" } }));
+      }) as unknown as typeof fetch;
+
+      const run =
+        mode.startsWith("complete")
+          ? toolcalls.callEmitVerdict({
+              apiKey: "k",
+              system: "s",
+              messages: [{ role: "user", content: "q" }],
+              signal: external.signal,
+              fetchImpl,
+              onUsage: async (_m, u) => { usages.push(u); },
+            })
+          : (async () => {
+              for await (const _ev of toolcalls.streamEmitWizardTake({
+                apiKey: "k",
+                system: "s",
+                messages: [{ role: "user", content: "q" }],
+                streamField: WizardOutput.takeMarkdown.name,
+                signal: external.signal,
+                fetchImpl,
+                onUsage: async (_m, u) => { usages.push(u); },
+              })) {
+                // drain
+              }
+            })();
+
+      await expect(run, `mode=${mode}`).rejects.toThrow(AnthropicTransportError);
+      expect(calls, `mode=${mode}`).toBe(1);
+      expect(fetchAborted, `mode=${mode}`).toBe(true);
+      if (mode === "stream-body") expect(streamCancelled, `mode=${mode}`).toBe(true);
+      expect(usages, `mode=${mode}`).toEqual([null]);
+    }
+  });
+
+  it("does not call fetch or bill usage when external signal is already aborted before the call starts", async () => {
+    const external = new AbortController();
+    external.abort();
+    let calls = 0;
+    const usages: Array<AnthropicUsage | null> = [];
+    const fetchImpl = (async () => {
+      calls += 1;
+      return new Response("never", { status: 200 });
+    }) as unknown as typeof fetch;
+
+    await expect(
+      toolcalls.callEmitVerdict({
+        apiKey: "k",
+        system: "s",
+        messages: [{ role: "user", content: "q" }],
+        signal: external.signal,
+        fetchImpl,
+        onUsage: async (_m, u) => { usages.push(u); },
+      }),
+    ).rejects.toThrow(AnthropicTransportError);
+
+    await expect(async () => {
+      for await (const _ev of toolcalls.streamEmitWizardTake({
+        apiKey: "k",
+        system: "s",
+        messages: [{ role: "user", content: "q" }],
+        streamField: WizardOutput.takeMarkdown.name,
+        signal: external.signal,
+        fetchImpl,
+        onUsage: async (_m, u) => { usages.push(u); },
+      })) {
+        // drain
+      }
+    }).rejects.toThrow(AnthropicTransportError);
+
+    expect(calls).toBe(0);
+    expect(usages).toEqual([]);
+  });
 });

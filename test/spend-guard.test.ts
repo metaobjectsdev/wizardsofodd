@@ -2,7 +2,11 @@ import { SELF, env } from "cloudflare:test";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import worker, { type Env } from "../src/index";
-import { MAX_WIZARDS_PER_COUNCIL } from "../src/config/council-limits";
+import {
+  DETACHED_COUNCIL_TIMEOUT_MS,
+  DETACHED_WIZARD_MIN_REMAINING_MS,
+  MAX_WIZARDS_PER_COUNCIL,
+} from "../src/config/council-limits";
 import { getDb, schema } from "../src/db/client";
 import type { Limit } from "../src/db/generated/Limit";
 import { insertCouncil } from "../src/db/queries";
@@ -405,14 +409,15 @@ describe("POST /api/council under the spend guard", () => {
     expect(((await res.json()) as { error: string }).error).toMatch(/calling from/);
   });
 
-  it("stops paying once the visitor has gone", async () => {
+  it("finishes the council and releases the reservation when the visitor disconnects", async () => {
     const calls = mockAnthropic();
     const res = await ask();
     await res.body!.cancel();
     await vi.waitFor(async () => {
-      expect((await db.select().from(councils))[0].status).toMatch(/error|complete/);
+      expect((await db.select().from(councils))[0].status).toBe("complete");
       expect((await ledger("all")).reservedMicroUsd).toBe(0);
     }, 5000);
+    expect(calls).toHaveLength(6);
     expect((await ledger("all")).spentMicroUsd).toBe(
       calls.reduce((sum, name) => sum + (name === "emit_verdict" ? 8000 : 4000), 0),
     );
@@ -497,33 +502,52 @@ describe("POST /api/council under the spend guard", () => {
     });
   });
 
-  it("books real tokens for the active wizard and stops further calls when a visitor leaves mid-stream", async () => {
+  it("finishes the council, saves the verdict, and settles full cost when a visitor leaves mid-stream", async () => {
     const enc = new TextEncoder();
     const sse = (event: string, data: unknown) => enc.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
     const calls: string[] = [];
     let releaseRest!: () => void;
     const restReady = new Promise<void>((r) => { releaseRest = r; });
 
-    vi.spyOn(globalThis, "fetch").mockImplementation(async (_url, init) => {
-      const name = (JSON.parse(init?.body as string) as { tools: { name: string }[] }).tools[0].name;
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : (input as Request).url;
+      if (!url.startsWith("https://api.anthropic.com/")) {
+        return new Response("no search", { status: 500 });
+      }
+      const req = JSON.parse(init?.body as string) as { stream?: boolean; tools: { name: string }[] };
+      const name = req.tools[0].name;
       calls.push(name);
-      const take = { stance: "supports", takeMarkdown: "First wizard speaking live.", oneLineSummary: "live", confidence: 0.6, keyClaims: ["a"] };
-      const json = JSON.stringify(take);
-      const mid = json.indexOf("speaking");
-      const stream = new ReadableStream<Uint8Array>({
-        async start(c) {
-          c.enqueue(sse("message_start", { type: "message_start", message: { usage: { input_tokens: 800, output_tokens: 1 } } }));
-          c.enqueue(sse("content_block_start", { type: "content_block_start", index: 0, content_block: { type: "tool_use", id: "t1", name, input: {} } }));
-          c.enqueue(sse("content_block_delta", { type: "content_block_delta", index: 0, delta: { type: "input_json_delta", partial_json: json.slice(0, mid) } }));
-          await restReady;
-          c.enqueue(sse("content_block_delta", { type: "content_block_delta", index: 0, delta: { type: "input_json_delta", partial_json: json.slice(mid) } }));
-          c.enqueue(sse("content_block_stop", { type: "content_block_stop", index: 0 }));
-          c.enqueue(sse("message_delta", { type: "message_delta", delta: { stop_reason: "tool_use" }, usage: { output_tokens: 150 } }));
-          c.enqueue(sse("message_stop", { type: "message_stop" }));
-          c.close();
-        },
-      });
-      return new Response(stream, { status: 200, headers: { "content-type": "text/event-stream" } });
+      if (name === "emit_verdict") {
+        const verdict = { stance: "yes", confidence: 0.8, takeMarkdown: "Saved verdict after lock.", dissents: [], evidenceQuality: "mixed" };
+        return Response.json({
+          content: [{ type: "tool_use", name, input: verdict }],
+          usage: { input_tokens: 1000, output_tokens: 200 },
+        });
+      }
+      if (calls.length === 1) {
+        const take = { stance: "supports", takeMarkdown: "First wizard speaking live.", oneLineSummary: "live", confidence: 0.6, keyClaims: ["a"] };
+        const json = JSON.stringify(take);
+        const mid = json.indexOf("speaking");
+        const stream = new ReadableStream<Uint8Array>({
+          async start(c) {
+            c.enqueue(sse("message_start", { type: "message_start", message: { usage: { input_tokens: 800, output_tokens: 1 } } }));
+            c.enqueue(sse("content_block_start", { type: "content_block_start", index: 0, content_block: { type: "tool_use", id: "t1", name, input: {} } }));
+            c.enqueue(sse("content_block_delta", { type: "content_block_delta", index: 0, delta: { type: "input_json_delta", partial_json: json.slice(0, mid) } }));
+            await restReady;
+            c.enqueue(sse("content_block_delta", { type: "content_block_delta", index: 0, delta: { type: "input_json_delta", partial_json: json.slice(mid) } }));
+            c.enqueue(sse("content_block_stop", { type: "content_block_stop", index: 0 }));
+            c.enqueue(sse("message_delta", { type: "message_delta", delta: { stop_reason: "tool_use" }, usage: { output_tokens: 150 } }));
+            c.enqueue(sse("message_stop", { type: "message_stop" }));
+            c.close();
+          },
+        });
+        return new Response(stream, { status: 200, headers: { "content-type": "text/event-stream" } });
+      }
+      return anthropicSseToolResponse(
+        name,
+        { stance: "supports", takeMarkdown: `Wizard ${calls.length} finished alone.`, oneLineSummary: "alone", confidence: 0.7, keyClaims: ["b"] },
+        { usage: { input_tokens: 800, output_tokens: 150 } },
+      );
     });
 
     const bgTasks: Promise<unknown>[] = [];
@@ -532,10 +556,11 @@ describe("POST /api/council under the spend guard", () => {
       passThroughOnException() {},
       props: {},
     } as unknown as ExecutionContext;
+    const vid = "44444444-4444-4444-4444-444444444444";
     const res = await worker.fetch(
       new Request(URL_COUNCIL, {
         method: "POST",
-        headers: { "content-type": "application/json", "cf-connecting-ip": IP },
+        headers: { "content-type": "application/json", "cf-connecting-ip": IP, cookie: `woo_vid=${vid}` },
         body: JSON.stringify({ question: "why?", cfTurnstileToken: "tok", wizardIds: ["grumbel", "vexil", "pib"] }),
       }),
       env as Env,
@@ -550,14 +575,343 @@ describe("POST /api/council under the spend guard", () => {
       if (done) break;
       seen += decoder.decode(value, { stream: true });
     }
+    const slug = JSON.parse(seen.match(/event: council\ndata: ({[^\n]+})/)![1]!).id as string;
     await reader.cancel();
     releaseRest();
     await Promise.all(bgTasks);
 
-    // Only wizard 1 was called; its REAL Sonnet 5.6 tokens (800*2 + 150*10 = 3100) were booked.
+    // All 3 wizards + verdict ran, and every call's real tokens were booked into all scopes.
+    expect(calls).toEqual(["emit_wizard_take", "emit_wizard_take", "emit_wizard_take", "emit_verdict"]);
+    const wizardCost = 800 * 2 + 150 * 10; // 3100 each (Sonnet 5.6)
+    const verdictCost = 1000 * 4 + 200 * 20; // 8000 (Opus 5.6)
+    const totalCost = 3 * wizardCost + verdictCost;
+    for (const scope of ["all", `i:${await hashIp(IP)}`, `v:${vid}`]) {
+      expect(await ledger(scope)).toMatchObject({ councils: 1, spentMicroUsd: totalCost, reservedMicroUsd: 0 });
+    }
+    const [saved] = await db.select().from(councils).where(eq(councils.id, slug));
+    expect(saved).toMatchObject({ status: "complete", verdictMarkdown: "Saved verdict after lock.", costMicroUsd: totalCost });
+
+    // Saved share page and JSON both show all 3 turns and the verdict.
+    const shareHtml = await (await SELF.fetch(`https://wizardsofodd.com/c/${slug}`)).text();
+    expect(shareHtml).toContain("Saved verdict after lock.");
+    expect(shareHtml).toContain("First wizard speaking live.");
+    expect(shareHtml).toContain("Wizard 3 finished alone.");
+    const shareJson = (await (await SELF.fetch(`https://wizardsofodd.com/c/${slug}.json`)).json()) as {
+      council: { status: string; verdictMarkdown: string };
+      turns: unknown[];
+    };
+    expect(shareJson.council).toMatchObject({ status: "complete", verdictMarkdown: "Saved verdict after lock." });
+    expect(shareJson.turns).toHaveLength(3);
+  });
+
+  it("hands kept answers to the Clerk when too little detached time remains for another wizard and the verdict", async () => {
+    vi.useFakeTimers();
+    const calls: string[] = [];
+    const verdictPrompts: string[] = [];
+    let wizardCount = 0;
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : (input as Request).url;
+      if (!url.startsWith("https://api.anthropic.com/")) {
+        return new Response("no search", { status: 500 });
+      }
+      const req = JSON.parse(init?.body as string) as { tools: { name: string }[]; messages: Array<{ content: string }> };
+      const name = req.tools[0].name;
+      calls.push(name);
+      if (name === "emit_wizard_take") {
+        wizardCount += 1;
+        // Wizard 2 takes enough time to leave less than DETACHED_WIZARD_MIN_REMAINING_MS before the cutoff.
+        if (wizardCount === 2) {
+          const wizard2Ms = DETACHED_COUNCIL_TIMEOUT_MS - DETACHED_WIZARD_MIN_REMAINING_MS + 1_000;
+          await new Promise((r) => setTimeout(r, wizard2Ms));
+        }
+        return anthropicSseToolResponse(
+          name,
+          { stance: "supports", takeMarkdown: `Take ${wizardCount}.`, oneLineSummary: `T${wizardCount}`, confidence: 0.7, keyClaims: ["a"] },
+          { usage: { input_tokens: 1000, output_tokens: 200 } },
+        );
+      }
+      verdictPrompts.push(req.messages[0]?.content ?? "");
+      await new Promise((r) => setTimeout(r, 3_000));
+      return Response.json({
+        content: [{ type: "tool_use", name, input: { stance: "yes", confidence: 0.75, takeMarkdown: "Partial-roster verdict.", dissents: [], evidenceQuality: "thin" } }],
+        usage: { input_tokens: 1000, output_tokens: 200 },
+      });
+    });
+
+    const bgTasks: Promise<unknown>[] = [];
+    const ctx = {
+      waitUntil(p: Promise<unknown>) { bgTasks.push(p); },
+      passThroughOnException() {},
+      props: {},
+    } as unknown as ExecutionContext;
+    const res = await worker.fetch(
+      new Request(URL_COUNCIL, {
+        method: "POST",
+        headers: { "content-type": "application/json", "cf-connecting-ip": IP },
+        body: JSON.stringify({ question: "short detached window?", cfTurnstileToken: "tok", wizardIds: ["grumbel", "vexil", "pib"] }),
+      }),
+      env as Env,
+      ctx,
+    );
+    const reader = res.body!.getReader();
+    const decoder = new TextDecoder();
+    let seen = "";
+    // Visitor stays through wizard 1, then leaves before wizard 2 finishes.
+    while (!seen.includes("event: wizard\n")) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      seen += decoder.decode(value, { stream: true });
+    }
+    const slug = JSON.parse(seen.match(/event: council\ndata: ({[^\n]+})/)![1]!).id as string;
+    await reader.cancel();
+
+    // Advance virtual time so wizard 2 finishes and Clerk writes the verdict before the 25s cutoff.
+    await vi.advanceTimersByTimeAsync(DETACHED_COUNCIL_TIMEOUT_MS - DETACHED_WIZARD_MIN_REMAINING_MS + 1_000);
+    await vi.advanceTimersByTimeAsync(3_000);
+    await Promise.all(bgTasks);
+
+    // Wizard 3 was skipped; Clerk synthesized from wizards 1 & 2.
+    expect(calls).toEqual(["emit_wizard_take", "emit_wizard_take", "emit_verdict"]);
+    expect(verdictPrompts[0]).toContain("Take 1.");
+    expect(verdictPrompts[0]).toContain("Take 2.");
+    const [saved] = await db.select().from(councils).where(eq(councils.id, slug));
+    expect(saved).toMatchObject({ status: "complete", verdictMarkdown: "Partial-roster verdict." });
+    expect(await ledger("all")).toMatchObject({ spentMicroUsd: 2 * 4000 + 8000, reservedMicroUsd: 0 });
+    const shareHtml = await (await SELF.fetch(`https://wizardsofodd.com/c/${slug}`)).text();
+    expect(shareHtml).toContain("Partial-roster verdict.");
+  });
+
+  it("uses the nobody-answered ending without calling the Clerk when no wizard answered and detached time runs short", async () => {
+    vi.useFakeTimers();
+    const calls: string[] = [];
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : (input as Request).url;
+      if (!url.startsWith("https://api.anthropic.com/")) {
+        return new Response("no search", { status: 500 });
+      }
+      const name = (JSON.parse(init?.body as string) as { tools: { name: string }[] }).tools[0].name;
+      calls.push(name);
+      const waitMs = DETACHED_COUNCIL_TIMEOUT_MS - DETACHED_WIZARD_MIN_REMAINING_MS + 1_000;
+      await new Promise((r) => setTimeout(r, waitMs));
+      return new Response("overloaded", { status: 529 });
+    });
+
+    const bgTasks: Promise<unknown>[] = [];
+    const ctx = {
+      waitUntil(p: Promise<unknown>) { bgTasks.push(p); },
+      passThroughOnException() {},
+      props: {},
+    } as unknown as ExecutionContext;
+    const res = await worker.fetch(
+      new Request(URL_COUNCIL, {
+        method: "POST",
+        headers: { "content-type": "application/json", "cf-connecting-ip": IP },
+        body: JSON.stringify({ question: "nobody?", cfTurnstileToken: "tok", wizardIds: ["grumbel", "pib"] }),
+      }),
+      env as Env,
+      ctx,
+    );
+    const reader = res.body!.getReader();
+    const decoder = new TextDecoder();
+    let seen = "";
+    while (!seen.includes("event: council")) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      seen += decoder.decode(value, { stream: true });
+    }
+    const slug = JSON.parse(seen.match(/event: council\ndata: ({[^\n]+})/)![1]!).id as string;
+    await reader.cancel();
+
+    await vi.advanceTimersByTimeAsync(DETACHED_COUNCIL_TIMEOUT_MS - DETACHED_WIZARD_MIN_REMAINING_MS + 1_000);
+    await Promise.all(bgTasks);
+
     expect(calls).toEqual(["emit_wizard_take"]);
-    expect(await ledger("all")).toMatchObject({ spentMicroUsd: 800 * 2 + 150 * 10, reservedMicroUsd: 0 });
-    expect((await db.select().from(councils))[0].status).toBe("error");
+    const [saved] = await db.select().from(councils).where(eq(councils.id, slug));
+    expect(saved).toMatchObject({ status: "complete", verdictStance: "unanswerable" });
+    expect(saved!.verdictMarkdown).toMatch(/no wizard/i);
+    expect(await ledger("all")).toMatchObject({ spentMicroUsd: 0, reservedMicroUsd: 0 });
+  });
+
+  it("aborts a hanging model call at the detached deadline, keeps finished answers, books worst-case cost, and releases the reservation", async () => {
+    for (const mode of ["hang-wizard-2", "hang-wizard-1", "hang-verdict"] as const) {
+      vi.useFakeTimers();
+      await db.delete(spendLedgers);
+      await db.delete(schema.councilTurns);
+      await db.delete(councils);
+
+      const calls: string[] = [];
+      let abortedCalls = 0;
+
+      vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+        const url = typeof input === "string" ? input : input instanceof URL ? input.href : (input as Request).url;
+        if (!url.startsWith("https://api.anthropic.com/")) {
+          return new Response("no search", { status: 500 });
+        }
+        const name = (JSON.parse(init?.body as string) as { tools: { name: string }[] }).tools[0].name;
+        calls.push(name);
+        if (mode === "hang-wizard-1") {
+          return new Promise<Response>(() => {
+            init?.signal?.addEventListener("abort", () => { abortedCalls += 1; });
+          });
+        }
+        if (mode === "hang-wizard-2") {
+          if (calls.length === 1) {
+            return anthropicSseToolResponse(
+              name,
+              { stance: "supports", takeMarkdown: "Kept wizard 1 answer.", oneLineSummary: "kept", confidence: 0.7, keyClaims: ["k1"] },
+              { usage: { input_tokens: 1000, output_tokens: 200 } },
+            );
+          }
+          return new Promise<Response>(() => {
+            init?.signal?.addEventListener("abort", () => { abortedCalls += 1; });
+          });
+        }
+        // mode === "hang-verdict": wizard 1 finishes after leaving < 15s, then Clerk hangs forever.
+        if (name === "emit_wizard_take") {
+          const wizard1Ms = DETACHED_COUNCIL_TIMEOUT_MS - DETACHED_WIZARD_MIN_REMAINING_MS + 1_000;
+          await new Promise((r) => setTimeout(r, wizard1Ms));
+          return anthropicSseToolResponse(
+            name,
+            { stance: "supports", takeMarkdown: "Kept wizard 1 answer.", oneLineSummary: "kept", confidence: 0.7, keyClaims: ["k1"] },
+            { usage: { input_tokens: 1000, output_tokens: 200 } },
+          );
+        }
+        return new Promise<Response>(() => {
+          init?.signal?.addEventListener("abort", () => { abortedCalls += 1; });
+        });
+      });
+
+      const bgTasks: Promise<unknown>[] = [];
+      const ctx = {
+        waitUntil(p: Promise<unknown>) { bgTasks.push(p); },
+        passThroughOnException() {},
+        props: {},
+      } as unknown as ExecutionContext;
+      const vid = "55555555-5555-5555-5555-555555555555";
+      const res = await worker.fetch(
+        new Request(URL_COUNCIL, {
+          method: "POST",
+          headers: { "content-type": "application/json", "cf-connecting-ip": IP, cookie: `woo_vid=${vid}` },
+          body: JSON.stringify({ question: `hang ${mode}?`, cfTurnstileToken: "tok", wizardIds: ["grumbel", "vexil", "pib"] }),
+        }),
+        env as Env,
+        ctx,
+      );
+      const reader = res.body!.getReader();
+      const decoder = new TextDecoder();
+      let seen = "";
+      const stopOn = mode === "hang-wizard-2" ? "event: wizard\n" : "event: council";
+      while (!seen.includes(stopOn)) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        seen += decoder.decode(value, { stream: true });
+      }
+      const slug = JSON.parse(seen.match(/event: council\ndata: ({[^\n]+})/)![1]!).id as string;
+      await reader.cancel();
+
+      // Advance exactly to the detached deadline (25s), well before Cloudflare's 30s waitUntil cutoff.
+      await vi.advanceTimersByTimeAsync(DETACHED_COUNCIL_TIMEOUT_MS);
+      await Promise.all(bgTasks);
+
+      expect(abortedCalls, `mode=${mode}`).toBe(1);
+      const [saved] = await db.select().from(councils).where(eq(councils.id, slug));
+      expect(saved!.status, `mode=${mode}`).toBe("error");
+      expect(saved!.completedAt, `mode=${mode}`).not.toBeNull();
+      expect(saved!.verdictMarkdown, `mode=${mode}`).toBeNull();
+
+      const expectedCost =
+        mode === "hang-wizard-1"
+          ? WIZARD_ATTEMPT_RESERVE_MICRO_USD
+          : mode === "hang-wizard-2"
+            ? 4_000 + WIZARD_ATTEMPT_RESERVE_MICRO_USD
+            : 4_000 + VERDICT_ATTEMPT_RESERVE_MICRO_USD;
+      const expectedCalls =
+        mode === "hang-wizard-1"
+          ? ["emit_wizard_take"]
+          : mode === "hang-wizard-2"
+            ? ["emit_wizard_take", "emit_wizard_take"]
+            : ["emit_wizard_take", "emit_verdict"];
+      expect(calls, `mode=${mode}`).toEqual(expectedCalls);
+      for (const scope of ["all", `i:${await hashIp(IP)}`, `v:${vid}`]) {
+        expect(await ledger(scope), `mode=${mode} scope=${scope}`).toMatchObject({
+          councils: 1,
+          spentMicroUsd: expectedCost,
+          reservedMicroUsd: 0,
+        });
+      }
+
+      const shareJson = (await (await SELF.fetch(`https://wizardsofodd.com/c/${slug}.json`)).json()) as {
+        council: { status: string; verdictMarkdown: string | null };
+        turns: Array<{ takeMarkdown: string }>;
+      };
+      expect(shareJson.council.status, `mode=${mode}`).toBe("error");
+      if (mode === "hang-wizard-1") {
+        expect(shareJson.turns, `mode=${mode}`).toHaveLength(0);
+      } else {
+        expect(shareJson.turns, `mode=${mode}`).toHaveLength(1);
+        expect(shareJson.turns[0]!.takeMarkdown, `mode=${mode}`).toBe("Kept wizard 1 answer.");
+      }
+
+      vi.restoreAllMocks();
+      vi.useRealTimers();
+    }
+  });
+
+  it("still enforces mid-council limits after the visitor leaves", async () => {
+    const calls: string[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : (input as Request).url;
+      if (!url.startsWith("https://api.anthropic.com/")) {
+        return new Response("no search", { status: 500 });
+      }
+      const name = (JSON.parse(init?.body as string) as { tools: { name: string }[] }).tools[0].name;
+      calls.push(name);
+      // Flip the kill switch right after wizard 1 finishes so budget.mayCall refuses wizard 2.
+      await env.RATE_LIMIT.put(KILL_KEY, "on");
+      return anthropicSseToolResponse(
+        name,
+        { stance: "supports", takeMarkdown: "Wizard 1 before kill switch.", oneLineSummary: "w1", confidence: 0.7, keyClaims: ["a"] },
+        { usage: { input_tokens: 1000, output_tokens: 200 } },
+      );
+    });
+
+    const bgTasks: Promise<unknown>[] = [];
+    const ctx = {
+      waitUntil(p: Promise<unknown>) { bgTasks.push(p); },
+      passThroughOnException() {},
+      props: {},
+    } as unknown as ExecutionContext;
+    const vid = "66666666-6666-6666-6666-666666666666";
+    const res = await worker.fetch(
+      new Request(URL_COUNCIL, {
+        method: "POST",
+        headers: { "content-type": "application/json", "cf-connecting-ip": IP, cookie: `woo_vid=${vid}` },
+        body: JSON.stringify({ question: "limits while detached?", cfTurnstileToken: "tok", wizardIds: ["grumbel", "vexil", "pib"] }),
+      }),
+      env as Env,
+      ctx,
+    );
+    const reader = res.body!.getReader();
+    const decoder = new TextDecoder();
+    let seen = "";
+    while (!seen.includes("event: council")) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      seen += decoder.decode(value, { stream: true });
+    }
+    const slug = JSON.parse(seen.match(/event: council\ndata: ({[^\n]+})/)![1]!).id as string;
+    await reader.cancel();
+    await Promise.all(bgTasks);
+
+    expect(calls).toEqual(["emit_wizard_take"]);
+    const [saved] = await db.select().from(councils).where(eq(councils.id, slug));
+    expect(saved).toMatchObject({ status: "complete", verdictStance: "unanswerable" });
+    expect(saved!.verdictMarkdown).toMatch(/Guild had to close/i);
+    for (const scope of ["all", `i:${await hashIp(IP)}`, `v:${vid}`]) {
+      expect(await ledger(scope)).toMatchObject({ councils: 1, spentMicroUsd: 4_000, reservedMicroUsd: 0 });
+    }
   });
 });
 
