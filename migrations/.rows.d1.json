@@ -1,0 +1,87 @@
+{
+  "version": 1,
+  "rows": {
+    "wizardsofodd::Limit": {
+      "key": [
+        "code"
+      ],
+      "rows": [
+        {
+          "code": "moneyPerAddress",
+          "counts": "spentMicroUsd",
+          "appliesTo": "address",
+          "per": "day",
+          "max": 600000,
+          "message": "This dwelling has consulted the Guild enough today."
+        },
+        {
+          "code": "moneyPerDay",
+          "counts": "spentMicroUsd",
+          "appliesTo": "site",
+          "per": "day",
+          "max": 2000000,
+          "warnAt": 500000,
+          "message": "The Guild has spent all its candles for now; return tomorrow."
+        },
+        {
+          "code": "moneyPerHour",
+          "counts": "spentMicroUsd",
+          "appliesTo": "site",
+          "per": "hour",
+          "max": 750000,
+          "message": "The Guild has closed its doors for today; return tomorrow."
+        },
+        {
+          "code": "moneyPerMonth",
+          "counts": "spentMicroUsd",
+          "appliesTo": "site",
+          "per": "month",
+          "max": 20000000,
+          "warnAt": 10000000,
+          "message": "The Guild has spent all its candles for now; return tomorrow."
+        },
+        {
+          "code": "moneyPerVisitor",
+          "counts": "spentMicroUsd",
+          "appliesTo": "visitor",
+          "per": "day",
+          "max": 600000,
+          "message": "You have asked the Guild enough for one day. Return tomorrow."
+        },
+        {
+          "code": "questionsPerAddress",
+          "counts": "councils",
+          "appliesTo": "address",
+          "per": "day",
+          "max": 5,
+          "message": "This dwelling has consulted the Guild enough today."
+        },
+        {
+          "code": "questionsPerDay",
+          "counts": "councils",
+          "appliesTo": "site",
+          "per": "day",
+          "max": 30,
+          "message": "The Guild is overwhelmed today; return tomorrow."
+        },
+        {
+          "code": "questionsPerVisitor",
+          "counts": "councils",
+          "appliesTo": "visitor",
+          "per": "day",
+          "max": 5,
+          "message": "You have asked the Guild enough for one day. Return tomorrow."
+        },
+        {
+          "code": "turnstileFailuresPerAddress",
+          "counts": "turnstileFailures",
+          "appliesTo": "address",
+          "per": "day",
+          "max": 3,
+          "message": "The Guild no longer answers this dwelling."
+        }
+      ],
+      "deletes": []
+    }
+  }
+}

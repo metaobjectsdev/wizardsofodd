@@ -59,12 +59,12 @@ export class CouncilMeter implements CouncilBudget {
       });
       this.reserved -= release;
       const { limits } = this;
-      const ipAtCap = totals.ipDay >= limits.sourceDailyCapMicroUsd;
+      const ipAtCap = totals.ipDay >= limits.ipDailyCapMicroUsd;
       const burst = totals.siteLastHour > limits.burstCapMicroUsd;
       if (
         ipAtCap ||
         burst ||
-        totals.visitorDay >= limits.sourceDailyCapMicroUsd ||
+        totals.visitorDay >= limits.visitorDailyCapMicroUsd ||
         totals.siteDay >= limits.dailyCapMicroUsd
       ) {
         this.stopped = true;

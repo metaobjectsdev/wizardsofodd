@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, fireEvent } from "@testing-library/react";
 import { MeetTheGuild } from "../../src/web/components/MeetTheGuild";
-import { DEFAULT_MAX_WIZARDS_PER_COUNCIL as MAX } from "../../src/config/council-limits";
+import { MAX_WIZARDS_PER_COUNCIL as MAX } from "../../src/config/council-limits";
 import { WIZARDS } from "../../src/personas/generated/wizards";
 
 const allIds = new Set(WIZARDS.map((w) => w.id));

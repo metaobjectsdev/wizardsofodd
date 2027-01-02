@@ -42,12 +42,17 @@ scripts/kill-switch.sh on           # refuse new questions; no deploy, live with
 scripts/kill-switch.sh off          # reopen
 scripts/kill-switch.sh status       # closed by the operator, or by the automatic burst trip?
 scripts/kill-switch.sh reset-trip   # clear the burst trip before UTC midnight
-curl -s https://wizardsofodd.com/api/health/spend   # 200 {"state":"ok"}; 503 warn|capped|killed|tripped
+curl -s https://wizardsofodd.com/api/health/spend   # 200 {"state":"ok"}; 503 warn|capped|fault|killed|tripped
 ```
 
 A council already running finishes its current call, then stops. After `reset-trip`, the
 site trips again on the next council if the last 60 minutes are still over the burst cap.
-The limits are vars in `wrangler.jsonc`; [ADR-0008](./adr/0008-cost-defenses.md) lists them.
+The usage and spend limits live once in [`rows/Limit.yaml`](../rows/Limit.yaml) (loaded into
+D1's `usage_limit` table), and the maximum wizards per question lives on
+`CouncilRequest.wizardIds` in
+[`metaobjects/meta-council-request.yaml`](../metaobjects/meta-council-request.yaml). Only
+`KILL_SWITCH` stays in `wrangler.jsonc`, so the emergency stop still works if D1 cannot be
+read. [ADR-0008](./adr/0008-cost-defenses.md) explains how the layers fit together.
 
 Point an uptime monitor at `/api/health/spend` and alert on any status other than 200.
 
@@ -69,16 +74,17 @@ Do **not** `curl` `POST https://wizardsofodd.com/api/council` without a real
 Cloudflare Turnstile token. Production validates `cfTurnstileToken` and fails
 closed: a tokenless request is always refused with `429` (`"The Guild requires
 proof you are not a ghost."`), never streams a council, and increments your
-address's `turnstile_failures` counter in `spend_ledger`. Three failures in a
-UTC day (`TURNSTILE_FAILURES_PER_DAY`) write `blk:i:<hash>` to `RATE_LIMIT` KV
-and block your address for seven days (see **Stop or resume spending** above to
+address's `turnstile_failures` counter in `spend_ledger`. Reaching the
+`turnstileFailuresPerAddress` limit in [`rows/Limit.yaml`](../rows/Limit.yaml) in a
+UTC day writes `blk:i:<hash>` to `RATE_LIMIT` KV
+and blocks your address for seven days (see **Stop or resume spending** above to
 list or clear a block, and [ADR-0008](./adr/0008-cost-defenses.md)).
 
 Safe live checks (never increment Turnstile failures or spend tokens):
 
 ```bash
 curl -sf https://wizardsofodd.com/api/health        # 200 {"ok":true,"checks":{...}} — Turnstile keys, bundle, D1, KV
-curl -sf https://wizardsofodd.com/api/health/spend  # 200 {"state":"ok"}; 503 on warn|capped|killed|tripped
+curl -sf https://wizardsofodd.com/api/health/spend  # 200 {"state":"ok"}; 503 on warn|capped|fault|killed|tripped
 curl -sf https://wizardsofodd.com/version.json      # {"commit":"<full sha>","builtAt":"<UTC time>"}
 ```
 
@@ -259,9 +265,48 @@ Shipped so far: `0001_init.sql` to `0005_drop_dead_followups.sql` (hand-written,
 from before the project adopted `meta migrate`), `0006_reconcile-schema.sql` (rebuild
 that brought the live schema in line with the metadata's CHECKs),
 `0007_link-verdict-and-council-id.sql` (rebuild for the verdict confidence CHECK,
-`council_turns.council_id` at the slug width, and the 600-char question cap) and `0008_spend-guard.sql` (the
-`spend_ledger` table, plus `ip_hash`, `cost_micro_usd` and a `created_at` index on
-`councils`; it only adds, so it needs no precheck).
+`council_turns.council_id` at the slug width, and the 600-char question cap),
+`0008_spend-guard.sql` (the `spend_ledger` table, plus `ip_hash`, `cost_micro_usd`
+and a `created_at` index on `councils`; it only adds, so it needs no precheck), and
+`0009_limits-as-rows.sql` (the `usage_limit` table and its nine fixed rows from
+`rows/Limit.yaml`; rollback in `migrations/rollbacks/0009_limits-as-rows.down.sql`).
+
+**Rollout order and rollback for `usage_limit` (migration 0009).**
+1. **Migrate production D1 first:** run `npm run db:migrate:remote` **before**
+   `npm run deploy`. The new Worker reads all nine rows from `usage_limit` on every
+   request and fails closed (429 closed-Guild message, 503 `fault` on
+   `/api/health/spend`) if the table or any required row is absent.
+2. **Deploy the Worker second:** run `npm run deploy`. Its `predeploy` step runs
+   `npm run verify:db:remote` (`meta verify --dialect d1 --d1 DB --remote`), which
+   checks that both the `usage_limit` schema and all nine rows match `rows/Limit.yaml`
+   and refuses to ship the Worker if migration 0009 has not been applied yet.
+3. **How to go back:** roll back the Worker deployment first (redeploy the previous
+   commit or run `scripts/cf-deploy.sh wrangler rollback`). The previous Worker reads
+   limits from its `wrangler.jsonc` vars and ignores `usage_limit`, so traffic recovers
+   immediately with no database change. Only after no live Worker reads `usage_limit`,
+   drop the table if needed using `migrations/rollbacks/0009_limits-as-rows.down.sql`
+   (`DROP TABLE "usage_limit";`) — never drop `usage_limit` while the new Worker is
+   live.
+
+**Changing a limit.**
+- **Usage or spend limits (counts, caps, warning thresholds, refusal messages):**
+  1. Edit the row in [`rows/Limit.yaml`](../rows/Limit.yaml).
+  2. Write the migration: `npx meta migrate --dialect d1 --d1 DB --out-dir migrations --slug <what-changed>`.
+     Move the generated down file from `migrations/.down/` into
+     `migrations/rollbacks/<name>.down.sql` and commit `migrations/.rows.d1.json` with
+     the migration.
+  3. Verify locally: `npm run verify:db && npm run check`.
+  4. Apply to production D1: `npm run db:migrate:remote`.
+  5. **No Worker deploy is needed** for a change to `max`, `warnAt`, or `message` in
+     `rows/Limit.yaml`: the Worker reads `usage_limit` from D1 on every request, so
+     the updated row takes effect as soon as `db:migrate:remote` finishes. Commit and
+     merge the migration and `rows/Limit.yaml` to `main` so future deploys pass
+     `verify:db:remote`.
+- **Maximum wizards per question:** edit `validator.array` on
+  `CouncilRequest.wizardIds` in
+  [`metaobjects/meta-council-request.yaml`](../metaobjects/meta-council-request.yaml),
+  then run `npm run gen:db && npm run check && npm run deploy`. That limit is compiled
+  into both the Worker and the SPA bundle, so it needs a deploy and no D1 migration.
 
 **Precheck before migration 0007.** Run these against production D1 before
 `npm run db:migrate:remote`:
@@ -284,9 +329,9 @@ applied, so the deploy stops there instead of shipping a Worker that writes to a
 schema production does not have yet.
 
 > **Test schema:** the Workers-pool test D1 replays `migrations/*.sql` directly
-> (`test/setup.ts` loads them via a Vite `?raw` glob, inlined at build time since
-> the workerd pool has no filesystem). New migrations are picked up automatically —
-> no manual schema sync.
+> via `@cloudflare/vitest-pool-workers`' `readD1Migrations` (`vitest.config.workers.ts`)
+> and `applyD1Migrations` (`test/setup.ts`), using wrangler's own SQL splitter. New
+> migrations are picked up automatically — no manual schema sync.
 
 ## Common gotchas
 
@@ -372,7 +417,7 @@ curl -s https://wizardsofodd.com/api/health   # 200 {"ok":true,"checks":{...}}; 
 # The live build names its commit (served no-store, so it is never a stale cache)
 curl -s https://wizardsofodd.com/version.json  # {"commit":"<full sha>","builtAt":"<UTC time>"}; compare with the deployed commit
 
-# Missing-token → 429. Run it once: three failures in a day block your address for a week
+# Missing-token → 429. Run it once: reaching turnstileFailuresPerAddress in a UTC day blocks your address for a week
 curl -s -X POST https://wizardsofodd.com/api/council \
   -H 'content-type: application/json' \
   -d '{"question":"test"}' \

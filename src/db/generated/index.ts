@@ -6,6 +6,7 @@ export * from "./CouncilTurn";
 export * from "./Dissent";
 export * from "./DoneFramePayload";
 export * from "./ErrorFramePayload";
+export * from "./Limit";
 export * from "./RivalLens";
 export * from "./RosterLens";
 export * from "./SharedCouncil";
