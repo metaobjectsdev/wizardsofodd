@@ -1,5 +1,8 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi, afterEach } from "vitest";
 import { verifyTurnstile, TEST_BYPASS_SECRET } from "../src/middleware/turnstile";
+import { TURNSTILE_TIMEOUT_MS } from "../src/config/council-limits";
+
+afterEach(() => vi.useRealTimers());
 
 const SITE_VERIFY = "https://challenges.cloudflare.com/turnstile/v0/siteverify";
 
@@ -63,5 +66,39 @@ describe("verifyTurnstile", () => {
     const fetchImpl = (async () =>
       new Response(JSON.stringify({ success: false, "error-codes": ["invalid-input-secret"] }), { status: 200 })) as unknown as typeof fetch;
     expect(await verifyTurnstile({ token: "tok", secret: "s", fetchImpl })).toBe("unavailable");
+  });
+
+  it("aborts and returns unavailable after 10 seconds when siteverify never answers", async () => {
+    vi.useFakeTimers();
+    let aborted = false;
+    const fetchImpl = ((_url: unknown, init?: RequestInit) =>
+      new Promise<Response>(() => {
+        init?.signal?.addEventListener("abort", () => { aborted = true; });
+      })) as unknown as typeof fetch;
+
+    const pending = verifyTurnstile({ token: "tok", secret: "s", fetchImpl });
+    await vi.advanceTimersByTimeAsync(TURNSTILE_TIMEOUT_MS);
+    expect(await pending).toBe("unavailable");
+    expect(aborted).toBe(true);
+  });
+
+  it("aborts and returns unavailable when siteverify stops in the middle of its body", async () => {
+    vi.useFakeTimers();
+    let aborted = false;
+    const fetchImpl = (async (_url: unknown, init?: RequestInit) => {
+      init?.signal?.addEventListener("abort", () => { aborted = true; });
+      const hangingBody = new ReadableStream<Uint8Array>({
+        start(c) {
+          c.enqueue(new TextEncoder().encode('{"succ'));
+          // Stops mid-JSON forever.
+        },
+      });
+      return new Response(hangingBody, { status: 200, headers: { "content-type": "application/json" } });
+    }) as unknown as typeof fetch;
+
+    const pending = verifyTurnstile({ token: "tok", secret: "s", fetchImpl });
+    await vi.advanceTimersByTimeAsync(TURNSTILE_TIMEOUT_MS);
+    expect(await pending).toBe("unavailable");
+    expect(aborted).toBe(true);
   });
 });

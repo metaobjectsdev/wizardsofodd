@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi, afterEach } from "vitest";
 import {
   completeStructured,
   streamStructured,
@@ -6,6 +6,12 @@ import {
   MalformedToolCallError,
   type StreamStructuredEvent,
 } from "../src/llm/anthropic";
+import {
+  ANTHROPIC_CALL_TIMEOUT_MS,
+  ANTHROPIC_STREAM_IDLE_TIMEOUT_MS,
+} from "../src/config/council-limits";
+
+afterEach(() => vi.useRealTimers());
 import * as toolcalls from "../src/llm/generated/toolcalls";
 import { WizardOutput, WizardOutputInsertSchema, type WizardOutput as WizardOutputType } from "../src/db/generated/WizardOutput";
 import { costMicroUsd, type AnthropicUsage } from "../src/spend/pricing";
@@ -425,5 +431,133 @@ describe("streamStructured + streamEmitWizardTake", () => {
 
     expect(cancelled).toBe(true);
     expect(usages).toEqual([null]);
+  });
+
+  it("aborts a streamed call that never answers after 60s silence, books unknown usage once, and does NOT retry", async () => {
+    vi.useFakeTimers();
+    let calls = 0;
+    let aborted = false;
+    const usages: Array<AnthropicUsage | null> = [];
+    const fetchImpl = ((_url: unknown, init?: RequestInit) => {
+      calls += 1;
+      return new Promise<Response>(() => {
+        init?.signal?.addEventListener("abort", () => { aborted = true; });
+      });
+    }) as unknown as typeof fetch;
+
+    const run = (async () => {
+      for await (const _ev of toolcalls.streamEmitWizardTake({
+        apiKey: "k",
+        system: "s",
+        messages: [{ role: "user", content: "q" }],
+        streamField: WizardOutput.takeMarkdown.name,
+        fetchImpl,
+        onUsage: async (_m, u) => { usages.push(u); },
+      })) {
+        // drain
+      }
+    })();
+    const rejection = expect(run).rejects.toThrow(AnthropicTransportError);
+    await vi.advanceTimersByTimeAsync(ANTHROPIC_STREAM_IDLE_TIMEOUT_MS);
+    await rejection;
+
+    expect(aborted).toBe(true);
+    expect(calls).toBe(1);
+    expect(usages).toEqual([null]);
+  });
+
+  it("aborts a streamed call at the 3-minute whole-call limit even while pings keep arriving", async () => {
+    vi.useFakeTimers();
+    let calls = 0;
+    let aborted = false;
+    const usages: Array<AnthropicUsage | null> = [];
+    const fetchImpl = (async (_url: unknown, init?: RequestInit) => {
+      calls += 1;
+      init?.signal?.addEventListener("abort", () => { aborted = true; });
+      let iv: ReturnType<typeof setInterval> | undefined;
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(
+            sseFrame("message_start", {
+              type: "message_start",
+              message: { usage: { input_tokens: 100, output_tokens: 1 } },
+            }),
+          );
+          iv = setInterval(() => {
+            try {
+              controller.enqueue(sseFrame("ping", { type: "ping" }));
+            } catch {
+              clearInterval(iv);
+            }
+          }, 20_000);
+        },
+        cancel() {
+          clearInterval(iv);
+        },
+      });
+      return new Response(body, { status: 200, headers: { "content-type": "text/event-stream" } });
+    }) as unknown as typeof fetch;
+
+    const run = (async () => {
+      for await (const _ev of toolcalls.streamEmitWizardTake({
+        apiKey: "k",
+        system: "s",
+        messages: [{ role: "user", content: "q" }],
+        streamField: WizardOutput.takeMarkdown.name,
+        fetchImpl,
+        onUsage: async (_m, u) => { usages.push(u); },
+      })) {
+        // drain
+      }
+    })();
+    const rejection = expect(run).rejects.toThrow(AnthropicTransportError);
+    // Advance past 3 minutes in 20s steps so pings keep resetting the 60s silence timer.
+    for (let t = 0; t < ANTHROPIC_CALL_TIMEOUT_MS; t += 20_000) {
+      await vi.advanceTimersByTimeAsync(20_000);
+    }
+    await rejection;
+
+    expect(aborted).toBe(true);
+    expect(calls).toBe(1);
+    expect(usages).toEqual([null]);
+  });
+
+  it("aborts completeStructured (callEmitVerdict) at 3 minutes when the service never answers or stops mid-body, without retrying", async () => {
+    for (const mode of ["never", "mid-body"] as const) {
+      vi.useFakeTimers();
+      let calls = 0;
+      let aborted = false;
+      const usages: Array<AnthropicUsage | null> = [];
+      const fetchImpl = ((_url: unknown, init?: RequestInit) => {
+        calls += 1;
+        init?.signal?.addEventListener("abort", () => { aborted = true; });
+        if (mode === "never") return new Promise<Response>(() => {});
+        const hangingBody = new ReadableStream<Uint8Array>({
+          start(c) {
+            c.enqueue(encoder.encode('{"content":['));
+            // Stops mid-JSON forever.
+          },
+        });
+        return Promise.resolve(
+          new Response(hangingBody, { status: 200, headers: { "content-type": "application/json" } }),
+        );
+      }) as unknown as typeof fetch;
+
+      const run = toolcalls.callEmitVerdict({
+        apiKey: "k",
+        system: "s",
+        messages: [{ role: "user", content: "q" }],
+        fetchImpl,
+        onUsage: async (_m, u) => { usages.push(u); },
+      });
+      const rejection = expect(run).rejects.toThrow(AnthropicTransportError);
+      await vi.advanceTimersByTimeAsync(ANTHROPIC_CALL_TIMEOUT_MS);
+      await rejection;
+
+      expect(aborted, `mode=${mode}`).toBe(true);
+      expect(calls, `mode=${mode}`).toBe(1);
+      expect(usages, `mode=${mode}`).toEqual([null]);
+      vi.useRealTimers();
+    }
   });
 });

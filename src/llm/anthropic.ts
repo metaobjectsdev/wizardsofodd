@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { zodToJsonSchema } from "zod-to-json-schema";
+import { ANTHROPIC_CALL_TIMEOUT_MS, ANTHROPIC_STREAM_IDLE_TIMEOUT_MS } from "../config/council-limits";
 import type { AnthropicUsage } from "../spend/pricing";
 import { JsonStringFieldExtractor } from "./json-string-field-stream";
 
@@ -54,7 +55,6 @@ export type SystemBlock = {
 };
 
 const API_URL = "https://api.anthropic.com/v1/messages";
-const DEFAULT_STREAM_CHUNK_TIMEOUT_MS = 20_000;
 
 export interface CompleteStructuredParams<T> {
   apiKey: string;
@@ -74,6 +74,8 @@ export interface CompleteStructuredParams<T> {
   toolDescription?: string;
   /** Zod schema; converted to JSON Schema for input_schema, then re-applied to validate the returned input. */
   toolSchema: z.ZodType<T>;
+  /** Whole-call time limit in ms; defaults to ANTHROPIC_CALL_TIMEOUT_MS (3 minutes). */
+  timeoutMs?: number;
 }
 
 export type StreamStructuredEvent<T> =
@@ -85,7 +87,8 @@ export interface StreamStructuredParams<T> extends CompleteStructuredParams<T> {
   streamField: Extract<keyof T, string>;
   /**
    * Maximum milliseconds to wait between incoming SSE chunks/events (including
-   * Anthropic `ping` events) before aborting as a transport error. Defaults to 20s.
+   * Anthropic `ping` events) before aborting as a transport error. Defaults to
+   * ANTHROPIC_STREAM_IDLE_TIMEOUT_MS (60s).
    */
   chunkTimeoutMs?: number;
   /** Optional caller abort signal. */
@@ -127,20 +130,29 @@ function validateJsonToolResponse<T>(
 
 export async function completeStructured<T>(params: CompleteStructuredParams<T>): Promise<T> {
   const doFetch = params.fetchImpl ?? fetch;
+  const totalTimeoutMs = params.timeoutMs ?? ANTHROPIC_CALL_TIMEOUT_MS;
+  const deadlineAt = Date.now() + totalTimeoutMs;
+  const ac = new AbortController();
   // Once the request is on its way it may be billed, whatever comes back.
   const costUnknown = async (err: unknown): Promise<never> => {
     await params.onUsage?.(params.model, null);
     throw err;
   };
-  const res = await doFetch(API_URL, {
-    method: "POST",
-    headers: {
-      "x-api-key": params.apiKey,
-      "anthropic-version": "2023-06-01",
-      "content-type": "application/json",
-    },
-    body: buildRequestBody(params, false),
-  }).catch(costUnknown);
+  const res = await withTimeout(
+    doFetch(API_URL, {
+      method: "POST",
+      headers: {
+        "x-api-key": params.apiKey,
+        "anthropic-version": "2023-06-01",
+        "content-type": "application/json",
+      },
+      body: buildRequestBody(params, false),
+      signal: ac.signal,
+    }),
+    totalTimeoutMs,
+    () => ac.abort(),
+    `Anthropic request timed out after ${totalTimeoutMs}ms`,
+  ).catch(costUnknown);
 
   // An HTTP error is not billed.
   if (!res.ok) {
@@ -148,7 +160,22 @@ export async function completeStructured<T>(params: CompleteStructuredParams<T>)
     throw new AnthropicTransportError(`Anthropic API error ${res.status} ${res.statusText}: ${detail.slice(0, 200)}`, res.status);
   }
 
-  const data = (await res.json().catch(costUnknown)) as {
+  const remainingMs = deadlineAt - Date.now();
+  if (remainingMs <= 0) {
+    ac.abort();
+    void res.body?.cancel().catch(() => {});
+    await params.onUsage?.(params.model, null);
+    throw new AnthropicTransportError(`Anthropic response timed out after ${totalTimeoutMs}ms`, 504);
+  }
+  const data = (await withTimeout(
+    res.json(),
+    remainingMs,
+    () => {
+      ac.abort();
+      void res.body?.cancel().catch(() => {});
+    },
+    `Anthropic response timed out after ${totalTimeoutMs}ms`,
+  ).catch(costUnknown)) as {
     content?: Array<{ type: string; name?: string; input?: unknown }>;
     usage?: AnthropicUsage;
   };
@@ -247,7 +274,21 @@ export async function* streamStructured<T>(
     throw new AnthropicTransportError("Anthropic request aborted before sending", 499);
   }
   const doFetch = params.fetchImpl ?? fetch;
-  const timeoutMs = params.chunkTimeoutMs ?? DEFAULT_STREAM_CHUNK_TIMEOUT_MS;
+  const idleTimeoutMs = params.chunkTimeoutMs ?? ANTHROPIC_STREAM_IDLE_TIMEOUT_MS;
+  const totalTimeoutMs = params.timeoutMs ?? ANTHROPIC_CALL_TIMEOUT_MS;
+  const deadlineAt = Date.now() + totalTimeoutMs;
+  const nextWaitWindow = (): { ms: number; message: string } => {
+    const remainingTotalMs = deadlineAt - Date.now();
+    if (remainingTotalMs <= 0) {
+      ac.abort();
+      throw new AnthropicTransportError(`Anthropic call exceeded ${totalTimeoutMs}ms limit`, 504);
+    }
+    if (remainingTotalMs <= idleTimeoutMs) {
+      return { ms: remainingTotalMs, message: `Anthropic call exceeded ${totalTimeoutMs}ms limit` };
+    }
+    return { ms: idleTimeoutMs, message: `Anthropic stream stalled for ${idleTimeoutMs}ms` };
+  };
+
   const ac = new AbortController();
   const onExternalAbort = () => ac.abort();
   params.signal?.addEventListener("abort", onExternalAbort, { once: true });
@@ -261,6 +302,7 @@ export async function* streamStructured<T>(
 
   let res: Response;
   try {
+    const initialWait = nextWaitWindow();
     res = await withTimeout(
       doFetch(API_URL, {
         method: "POST",
@@ -272,9 +314,9 @@ export async function* streamStructured<T>(
         body: buildRequestBody(params, true),
         signal: ac.signal,
       }),
-      timeoutMs,
+      initialWait.ms,
       () => ac.abort(),
-      `Anthropic request timed out after ${timeoutMs}ms`,
+      initialWait.message,
     );
   } catch (err) {
     params.signal?.removeEventListener("abort", onExternalAbort);
@@ -300,12 +342,22 @@ export async function* streamStructured<T>(
     params.signal?.removeEventListener("abort", onExternalAbort);
     let data: { content?: Array<{ type: string; name?: string; input?: unknown }>; usage?: AnthropicUsage };
     try {
-      data = (await res.json()) as {
+      const bodyWait = nextWaitWindow();
+      data = (await withTimeout(
+        res.json(),
+        bodyWait.ms,
+        () => {
+          ac.abort();
+          void res.body?.cancel().catch(() => {});
+        },
+        bodyWait.message,
+      )) as {
         content?: Array<{ type: string; name?: string; input?: unknown }>;
         usage?: AnthropicUsage;
       };
     } catch (err) {
       await reportUsage(null);
+      if (err instanceof AnthropicTransportError) throw err;
       throw new AnthropicTransportError(
         `Anthropic JSON parse failed: ${err instanceof Error ? err.message.slice(0, 200) : String(err)}`,
         502,
@@ -383,14 +435,15 @@ export async function* streamStructured<T>(
     while (true) {
       let readResult: ReadableStreamReadResult<Uint8Array>;
       try {
+        const readWait = nextWaitWindow();
         readResult = await withTimeout(
           reader.read(),
-          timeoutMs,
+          readWait.ms,
           () => {
             ac.abort();
-            void reader.cancel(new Error("Anthropic stream idle timeout")).catch(() => {});
+            void reader.cancel(new Error(readWait.message)).catch(() => {});
           },
-          `Anthropic stream stalled for ${timeoutMs}ms`,
+          readWait.message,
         );
       } catch (err) {
         if (err instanceof AnthropicTransportError) throw err;

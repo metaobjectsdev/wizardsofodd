@@ -7,6 +7,7 @@
  * passes WITHOUT calling out. Missing tokens are always rejected so
  * "did the client even include the field?" tests still work in bypass mode.
  */
+import { TURNSTILE_TIMEOUT_MS } from "../config/council-limits";
 
 const SITE_VERIFY = "https://challenges.cloudflare.com/turnstile/v0/siteverify";
 export const TEST_BYPASS_SECRET = "TEST_BYPASS_TURNSTILE";
@@ -25,6 +26,8 @@ export interface TurnstileVerifyParams {
   secret: string;
   /** Optional but recommended — CF uses it for fingerprinting. */
   remoteIp?: string;
+  /** Abort the request after this many ms; defaults to TURNSTILE_TIMEOUT_MS (10s). */
+  timeoutMs?: number;
   /** Injectable for tests; defaults to global fetch. */
   fetchImpl?: typeof fetch;
 }
@@ -41,13 +44,34 @@ export async function verifyTurnstile(p: TurnstileVerifyParams): Promise<Turnsti
   body.set("response", p.token);
   if (p.remoteIp) body.set("remoteip", p.remoteIp);
 
-  try {
-    const res = await doFetch(SITE_VERIFY, { method: "POST", body });
+  const timeoutMs = p.timeoutMs ?? TURNSTILE_TIMEOUT_MS;
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let activeResponse: Response | null = null;
+
+  const verify = async (): Promise<TurnstileOutcome> => {
+    const res = await doFetch(SITE_VERIFY, { method: "POST", body, signal: controller.signal });
+    activeResponse = res;
     if (!res.ok) return "unavailable";
     const data = (await res.json()) as { success?: boolean; "error-codes"?: string[] };
     if (data.success === true) return "passed";
     return data["error-codes"]?.some((code) => VISITOR_ERROR_CODES.has(code)) ? "rejected" : "unavailable";
+  };
+
+  try {
+    return await Promise.race([
+      verify(),
+      new Promise<TurnstileOutcome>((resolve) => {
+        timer = setTimeout(() => {
+          controller.abort();
+          void activeResponse?.body?.cancel().catch(() => {});
+          resolve("unavailable");
+        }, timeoutMs);
+      }),
+    ]);
   } catch {
     return "unavailable";
+  } finally {
+    clearTimeout(timer);
   }
 }
