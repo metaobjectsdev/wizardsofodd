@@ -74,7 +74,7 @@ export async function* convene(params: ConveneParams): AsyncGenerator<CouncilEve
     : null;
 
   for (const wizard of wizards) {
-    if (budget && !(await budget.mayCall())) {
+    if (budget && !(await budget.mayCall("wizard"))) {
       outOfBudget = true;
       break;
     }
@@ -83,15 +83,9 @@ export async function* convene(params: ConveneParams): AsyncGenerator<CouncilEve
       wizard.usesSearch && searchPromise ? await searchPromise : (settledSources ?? []);
     try {
       // Wrap the per-wizard system prompt as a cache_control: ephemeral block.
-      // Anthropic caches by exact byte-equal content with a 5-min TTL — so within
-      // any reasonable burst of traffic, every wizard prompt after the first hits
-      // cache at ~10× discount.
-      //
-      // NOTE (2026-05-25): the current per-wizard prompts measure ~330-420 tokens,
-      // BELOW Anthropic's 1024-token minimum for cacheable system blocks on Sonnet.
-      // The annotation is silently ignored today; the infrastructure is in place
-      // so when prompts grow (Phase B template prompts, additional Guild lore)
-      // caching activates automatically. See docs/adr/0008-cost-defenses.md.
+      // Anthropic caches by exact byte-equal content with a 5-min TTL; Claude 5.6
+      // models cache from 512 tokens (each wizard's tool + system prefix is ~1.3k
+      // tokens) and bill cache reads at 0.05× base input. See docs/adr/0008-cost-defenses.md.
       const wizardSystem: SystemBlock[] = [
         { type: "text", text: buildWizardSystem(wizard, wizards), cache_control: { type: "ephemeral" } },
       ];
@@ -133,7 +127,7 @@ export async function* convene(params: ConveneParams): AsyncGenerator<CouncilEve
   }
 
   // A limit was reached, or the site was closed, mid-council: end it cleanly, without paying for a verdict.
-  if (outOfBudget || (prior.length > 0 && budget && !(await budget.mayCall()))) {
+  if (outOfBudget || (prior.length > 0 && budget && !(await budget.mayCall("verdict")))) {
     yield {
       event: COUNCIL_EVENTS.verdict,
       data: { verdict: unanswerableVerdict(

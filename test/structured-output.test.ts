@@ -141,15 +141,28 @@ describe("structured outputs — retry/fallback contract", () => {
   });
 });
 
-describe("structured outputs — model and token budget come from the metadata", () => {
-  // metaobjects/toolcalls/*.yaml declare @model and @maxTokens on each template.toolcall;
-  // the generated wrappers pass them to the HTTP client, which holds no default of its own.
-  it("every tool call sends the toolcall's declared model and max_tokens", async () => {
-    const sent: Array<{ tool: string; model: unknown; maxTokens: unknown }> = [];
+describe("structured outputs — model, effort, and token budget come from the metadata", () => {
+  // metaobjects/toolcalls/*.yaml declare @model, @effort, and @maxTokens on each
+  // template.toolcall; the generated wrappers pass them to the HTTP client, which
+  // holds no default of its own.
+  it("every tool call sends the toolcall's declared model, effort, max_tokens, and tool_choice auto", async () => {
+    const sent: Array<{
+      tool: string;
+      model: unknown;
+      maxTokens: unknown;
+      outputConfig: unknown;
+      toolChoice: unknown;
+    }> = [];
     const fetchImpl: typeof fetch = async (_url, init) => {
       const body = JSON.parse(((init?.body ?? "{}") as string));
       const tool = body.tools[0].name as string;
-      sent.push({ tool, model: body.model, maxTokens: body.max_tokens });
+      sent.push({
+        tool,
+        model: body.model,
+        maxTokens: body.max_tokens,
+        outputConfig: body.output_config,
+        toolChoice: body.tool_choice,
+      });
       return respond(body, true);
     };
     for await (const _e of convene({
@@ -158,10 +171,21 @@ describe("structured outputs — model and token budget come from the metadata",
       fetchImpl,
       wizards: GUILD.slice(0, 1),
     })) { /* drain */ }
-    expect(sent.map((s) => s.tool)).toEqual(["emit_wizard_take", "emit_verdict"]);
-    for (const s of sent) {
-      expect(s.model).toBe("claude-sonnet-4-6");
-      expect(s.maxTokens).toBe(1024);
-    }
+    expect(sent).toEqual([
+      {
+        tool: "emit_wizard_take",
+        model: "claude-sonnet-5-6",
+        maxTokens: 2048,
+        outputConfig: { effort: "low" },
+        toolChoice: { type: "auto" },
+      },
+      {
+        tool: "emit_verdict",
+        model: "claude-opus-5-6",
+        maxTokens: 2048,
+        outputConfig: { effort: "medium" },
+        toolChoice: { type: "auto" },
+      },
+    ]);
   });
 });

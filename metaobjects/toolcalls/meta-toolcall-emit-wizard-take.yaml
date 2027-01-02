@@ -15,8 +15,9 @@ metadata:
         description: "The form a wizard fills in to answer. If it comes back wrong twice, the council goes on without that wizard."
         toolName: emit_wizard_take
         payloadRef: WizardOutput
-        # The request the generated wrapper sends: model id and max_tokens.
-        model: claude-sonnet-4-6
-        maxTokens: 1024
+        # The request the generated wrapper sends: model id, effort level, and max_tokens.
+        model: claude-sonnet-5-6
+        effort: low
+        maxTokens: 2048
         retryReminder: |-
           Your previous response was not a valid tool call. Call the named tool with an input matching its JSON schema. Do not include any text outside the tool call.

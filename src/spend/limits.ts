@@ -1,22 +1,51 @@
 import type { Env } from "../index";
 import { DEFAULT_MAX_WIZARDS_PER_COUNCIL } from "../config/council-limits";
+import {
+  EMIT_VERDICT_MAX_TOKENS,
+  EMIT_VERDICT_MODEL,
+  EMIT_WIZARD_TAKE_MAX_TOKENS,
+  EMIT_WIZARD_TAKE_MODEL,
+} from "../llm/generated/toolcalls";
+import { attemptReserveMicroUsd } from "./pricing";
 
 /** Money is counted in whole micro-dollars; see metaobjects/meta-spend-ledger.yaml. */
 const MICRO_USD = 1_000_000;
 
 /**
- * The worst one LLM attempt is expected to cost: about 4k prompt tokens plus the
- * full 1,024 output tokens on Sonnet 4.6. Also what an attempt is charged when its
- * real cost is unknown (the connection died, or the reply carried no usage).
+ * Worst-case single-attempt reserve for a wizard call, derived from its declared
+ * model price and `@maxTokens` (4k input at cache-write rate + full output).
  */
-export const ATTEMPT_RESERVE_MICRO_USD = 30_000;
+export const WIZARD_ATTEMPT_RESERVE_MICRO_USD = attemptReserveMicroUsd(
+  EMIT_WIZARD_TAKE_MODEL,
+  EMIT_WIZARD_TAKE_MAX_TOKENS,
+);
+
+/**
+ * Worst-case single-attempt reserve for a verdict call, derived from its declared
+ * model price and `@maxTokens` (4k input at cache-write rate + full output).
+ */
+export const VERDICT_ATTEMPT_RESERVE_MICRO_USD = attemptReserveMicroUsd(
+  EMIT_VERDICT_MODEL,
+  EMIT_VERDICT_MAX_TOKENS,
+);
 
 /** One call is up to two attempts: the generated wrappers retry a malformed reply once. */
-export const CALL_RESERVE_MICRO_USD = 2 * ATTEMPT_RESERVE_MICRO_USD;
+export const WIZARD_CALL_RESERVE_MICRO_USD = 2 * WIZARD_ATTEMPT_RESERVE_MICRO_USD;
+export const VERDICT_CALL_RESERVE_MICRO_USD = 2 * VERDICT_ATTEMPT_RESERVE_MICRO_USD;
+
+/**
+ * Worst-case single-attempt reserve for a billed call whose usage is unknown
+ * (e.g. a dropped connection or stalled stream). Throws if `model` is unpriced.
+ */
+export function attemptReserveForModel(model: string): number {
+  if (model === EMIT_WIZARD_TAKE_MODEL) return WIZARD_ATTEMPT_RESERVE_MICRO_USD;
+  if (model === EMIT_VERDICT_MODEL) return VERDICT_ATTEMPT_RESERVE_MICRO_USD;
+  return attemptReserveMicroUsd(model, Math.max(EMIT_WIZARD_TAKE_MAX_TOKENS, EMIT_VERDICT_MAX_TOKENS));
+}
 
 /** The worst a council of this many wizards is expected to cost: one call each, plus the verdict. */
 export function councilReserveMicroUsd(wizards: number): number {
-  return (wizards + 1) * CALL_RESERVE_MICRO_USD;
+  return wizards * WIZARD_CALL_RESERVE_MICRO_USD + VERDICT_CALL_RESERVE_MICRO_USD;
 }
 
 export type LimitsEnv = Pick<

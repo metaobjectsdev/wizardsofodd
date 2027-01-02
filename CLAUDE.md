@@ -21,7 +21,7 @@ protocol, with a build-time drift gate. See [`README.md`](README.md) and
 | Runtime | **Cloudflare Workers** (one Worker serves static assets + `/api/*`) |
 | Framework | [Hono](https://hono.dev/) |
 | Frontend | React 18 SPA (Vite) for the home route; pure-SSR React for `/c/:slug` share routes |
-| LLM | Anthropic Claude API (`claude-sonnet-4-6`, declared as `@model` on each `template.toolcall`) |
+| LLM | Anthropic Claude API (`claude-sonnet-5-6` at `low` effort for wizards, `claude-opus-5-6` at `medium` effort for the verdict; declared as `@model`, `@effort`, `@maxTokens` on each `template.toolcall`) |
 | Persistence | Cloudflare D1 + Drizzle, schema + queries driven by MetaObjects codegen (ADR-0002) |
 | Spend guard / bot gate | D1 spend ledger + Workers KV switches + Cloudflare Turnstile |
 | Search (optional, Lorekeeper's RAG) | a self-hosted SearXNG behind Cloudflare Access, via the `SEARCH_URL` secret; degrades gracefully if unset |

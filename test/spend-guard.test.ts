@@ -7,9 +7,17 @@ import { insertCouncil } from "../src/db/queries";
 import { GUILD } from "../src/personas/generated/guild";
 import { blockIp, hashIp, isBlocked, KILL_KEY, TRIP_KEY } from "../src/spend/controls";
 import { admitCouncil, chargeCouncil, releaseReservation, siteSpend, type Admission } from "../src/spend/ledger";
-import { CALL_RESERVE_MICRO_USD, councilReserveMicroUsd, readLimits, type SpendLimits } from "../src/spend/limits";
+import {
+  councilReserveMicroUsd,
+  readLimits,
+  VERDICT_ATTEMPT_RESERVE_MICRO_USD,
+  VERDICT_CALL_RESERVE_MICRO_USD,
+  WIZARD_ATTEMPT_RESERVE_MICRO_USD,
+  WIZARD_CALL_RESERVE_MICRO_USD,
+  type SpendLimits,
+} from "../src/spend/limits";
 import { CouncilMeter } from "../src/spend/meter";
-import { costMicroUsd, type AnthropicUsage } from "../src/spend/pricing";
+import { attemptReserveMicroUsd, costMicroUsd, type AnthropicUsage } from "../src/spend/pricing";
 import { anthropicSseToolResponse } from "./helpers/anthropic-sse";
 
 const { councils, spendLedgers } = schema;
@@ -77,15 +85,30 @@ const health = async () => {
 };
 
 describe("pricing", () => {
-  it("prices every token class, rounding up", () => {
-    expect(
-      costMicroUsd("claude-sonnet-4-6", {
-        input_tokens: 1000,
-        output_tokens: 100,
-        cache_creation_input_tokens: 100,
-        cache_read_input_tokens: 101,
-      }),
-    ).toBe(3000 + 1500 + 375 + 31);
+  it("prices every token class for Sonnet 4.6, Sonnet 5.6, and Opus 5.6, rounding up", () => {
+    const sample: AnthropicUsage = {
+      input_tokens: 1000,
+      output_tokens: 100,
+      cache_creation_input_tokens: 100,
+      cache_read_input_tokens: 101,
+    };
+    expect(costMicroUsd("claude-sonnet-4-6", sample)).toBe(3000 + 1500 + 375 + 31);
+    expect(costMicroUsd("claude-sonnet-5-6", sample)).toBe(2000 + 1000 + 250 + 11);
+    expect(costMicroUsd("claude-opus-5-6", sample)).toBe(4000 + 2000 + 500 + 21);
+  });
+
+  it("derives per-model attempt and council reserves from the price table and declared maxTokens", () => {
+    // 4,000 input at 5m cache-write rate + 2,048 output tokens:
+    expect(WIZARD_ATTEMPT_RESERVE_MICRO_USD).toBe(attemptReserveMicroUsd("claude-sonnet-5-6", 2048));
+    expect(WIZARD_ATTEMPT_RESERVE_MICRO_USD).toBe(30_480); // ~3 cents
+    expect(VERDICT_ATTEMPT_RESERVE_MICRO_USD).toBe(attemptReserveMicroUsd("claude-opus-5-6", 2048));
+    expect(VERDICT_ATTEMPT_RESERVE_MICRO_USD).toBe(60_960); // ~6 cents
+    expect(councilReserveMicroUsd(5)).toBe(5 * WIZARD_CALL_RESERVE_MICRO_USD + VERDICT_CALL_RESERVE_MICRO_USD);
+  });
+
+  it("throws rather than guessing when asked to price or reserve an unknown model", () => {
+    expect(() => costMicroUsd("claude-unknown-9", { input_tokens: 10, output_tokens: 10 })).toThrow(/Unknown model/);
+    expect(() => attemptReserveMicroUsd("claude-unknown-9", 2048)).toThrow(/Unknown model/);
   });
 
   it("knows the price of every model the site calls", () => {
@@ -152,7 +175,8 @@ describe("POST /api/council under the spend guard", () => {
     const calls = mockAnthropic();
     await (await ask()).text();
     expect(calls).toHaveLength(6);
-    const cost = 6 * (1000 * 3 + 200 * 15);
+    // 5 Sonnet 5.6 wizard calls (1000*2 + 200*10 = 4000 each) + 1 Opus 5.6 verdict (1000*4 + 200*20 = 8000)
+    const cost = 5 * (1000 * 2 + 200 * 10) + (1000 * 4 + 200 * 20);
     expect(await ledger("all")).toMatchObject({ councils: 1, spentMicroUsd: cost, reservedMicroUsd: 0 });
     expect((await db.select().from(councils))[0]).toMatchObject({ ipHash: await hashIp(IP), costMicroUsd: cost });
   });
@@ -167,8 +191,8 @@ describe("POST /api/council under the spend guard", () => {
   });
 
   it("never passes the daily limit, whatever is asked", async () => {
-    // Every call costs $0.05 here, just inside its reserved worst case.
-    const calls = mockAnthropic({ input_tokens: 0, output_tokens: 3_333 });
+    // Each Sonnet 5.6 wizard call costs $0.03 (30,000), each Opus 5.6 verdict costs $0.06 (60,000) — inside reserves.
+    const calls = mockAnthropic({ input_tokens: 0, output_tokens: 3_000 });
     await seed({ spentMicroUsd: 1 * USD });
     for (let i = 0; i < 8; i += 1) {
       await (await ask({ wizardIds: ["pib", "grumbel", "vexil"] }, { "cf-connecting-ip": `198.51.100.${i}` })).text();
@@ -177,8 +201,10 @@ describe("POST /api/council under the spend guard", () => {
     }
     const { spentMicroUsd } = await ledger("all");
     expect(spentMicroUsd).toBeLessThanOrEqual(2 * USD);
-    expect(spentMicroUsd).toBeGreaterThan(1.7 * USD);
-    expect(spentMicroUsd).toBe(1 * USD + calls.length * 49_995);
+    expect(spentMicroUsd).toBeGreaterThan(1.5 * USD);
+    const wizardCalls = calls.filter((c) => c === "emit_wizard_take").length;
+    const verdictCalls = calls.filter((c) => c === "emit_verdict").length;
+    expect(spentMicroUsd).toBe(1 * USD + wizardCalls * 30_000 + verdictCalls * 60_000);
   });
 
   it("charges both attempts when a malformed reply is retried", async () => {
@@ -186,16 +212,18 @@ describe("POST /api/council under the spend guard", () => {
     const text = await (await ask({ wizardIds: ["pib"] })).text();
     expect(calls).toEqual(["emit_wizard_take", "emit_wizard_take"]);
     expect(text).toContain("event: done");
-    expect(await ledger("all")).toMatchObject({ spentMicroUsd: 600, reservedMicroUsd: 0 });
+    // 2 Sonnet 5.6 attempts * (100 * 2) = 400
+    expect(await ledger("all")).toMatchObject({ spentMicroUsd: 400, reservedMicroUsd: 0 });
   });
 
-  it("charges the worst case when a call's cost is unknown, and nothing for an HTTP error", async () => {
+  it("charges each model's worst case when a call's cost is unknown, and nothing for an HTTP error", async () => {
     mockAnthropic(null);
     await (await ask({ wizardIds: ["pib"] })).text();
-    expect((await ledger("all")).spentMicroUsd).toBe(2 * 30_000);
+    const expectedUnknown = WIZARD_ATTEMPT_RESERVE_MICRO_USD + VERDICT_ATTEMPT_RESERVE_MICRO_USD;
+    expect((await ledger("all")).spentMicroUsd).toBe(expectedUnknown);
     vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("overloaded", { status: 529 }));
     await (await ask({ wizardIds: ["pib"] })).text();
-    expect(await ledger("all")).toMatchObject({ spentMicroUsd: 2 * 30_000, reservedMicroUsd: 0 });
+    expect(await ledger("all")).toMatchObject({ spentMicroUsd: expectedUnknown, reservedMicroUsd: 0 });
   });
 
   it("refuses more wizards than the configured maximum", async () => {
@@ -233,7 +261,9 @@ describe("POST /api/council under the spend guard", () => {
       expect((await db.select().from(councils))[0].status).toMatch(/error|complete/);
       expect((await ledger("all")).reservedMicroUsd).toBe(0);
     }, 5000);
-    expect((await ledger("all")).spentMicroUsd).toBe(calls.length * 6000);
+    expect((await ledger("all")).spentMicroUsd).toBe(
+      calls.reduce((sum, name) => sum + (name === "emit_verdict" ? 8000 : 4000), 0),
+    );
   });
 
   it("books identical micro-USD for streaming SSE replies as for non-streaming replies", async () => {
@@ -269,8 +299,8 @@ describe("POST /api/council under the spend guard", () => {
 
     await (await ask({ wizardIds: ["grumbel", "pib"] })).text();
     expect(calls).toEqual(["emit_wizard_take", "emit_wizard_take", "emit_verdict"]);
-    // 1000*3 + 200*15 + 100*0.3 = 6030 per call × 3 calls = 18090
-    const expectedCost = 3 * (1000 * 3 + 200 * 15 + 30);
+    // 2 Sonnet 5.6 wizards (1000*2 + 200*10 + 100*0.1 = 4010 each) + 1 Opus 5.6 verdict (1000*4 + 200*20 + 100*0.2 = 8020)
+    const expectedCost = 2 * (1000 * 2 + 200 * 10 + 10) + (1000 * 4 + 200 * 20 + 20);
     expect(await ledger("all")).toMatchObject({ councils: 1, spentMicroUsd: expectedCost, reservedMicroUsd: 0 });
     expect((await db.select().from(councils))[0]).toMatchObject({ costMicroUsd: expectedCost });
   });
@@ -308,8 +338,11 @@ describe("POST /api/council under the spend guard", () => {
     await (await ask({ wizardIds: ["grumbel", "pib"] })).text();
     // Exactly 1 call for grumbel (no retry!), 1 for pib, 1 for verdict.
     expect(calls).toEqual(["emit_wizard_take", "emit_wizard_take", "emit_verdict"]);
-    // Broken stream = 30,000 worst-case; pib + verdict = 2 * 6,000 = 12,000.
-    expect(await ledger("all")).toMatchObject({ spentMicroUsd: 30_000 + 12_000, reservedMicroUsd: 0 });
+    // Broken wizard stream = WIZARD_ATTEMPT_RESERVE_MICRO_USD; pib = 4,000; verdict = 8,000.
+    expect(await ledger("all")).toMatchObject({
+      spentMicroUsd: WIZARD_ATTEMPT_RESERVE_MICRO_USD + 4_000 + 8_000,
+      reservedMicroUsd: 0,
+    });
   });
 
   it("books real tokens for the active wizard and stops further calls when a visitor leaves mid-stream", async () => {
@@ -369,15 +402,15 @@ describe("POST /api/council under the spend guard", () => {
     releaseRest();
     await Promise.all(bgTasks);
 
-    // Only wizard 1 was called; its REAL tokens (800*3 + 150*15 = 4650) were booked.
+    // Only wizard 1 was called; its REAL Sonnet 5.6 tokens (800*2 + 150*10 = 3100) were booked.
     expect(calls).toEqual(["emit_wizard_take"]);
-    expect(await ledger("all")).toMatchObject({ spentMicroUsd: 800 * 3 + 150 * 15, reservedMicroUsd: 0 });
+    expect(await ledger("all")).toMatchObject({ spentMicroUsd: 800 * 2 + 150 * 10, reservedMicroUsd: 0 });
     expect((await db.select().from(councils))[0].status).toBe("error");
   });
 });
 
 describe("mid-council limits", () => {
-  const usage = (micro: number) => ({ input_tokens: 0, output_tokens: micro / 15 });
+  const usage = (micro: number) => ({ input_tokens: 0, output_tokens: micro / 10 });
   async function meter(limits: SpendLimits = LIMITS, wizards = 5) {
     const ipHash = await hashIp(IP);
     const admission = (await admitCouncil(db, {
@@ -387,11 +420,25 @@ describe("mid-council limits", () => {
     return new CouncilMeter(env, db, id, admission, limits);
   }
 
-  it("stops when the council's own reservation no longer covers a call", async () => {
+  it("stops when the council's own reservation no longer covers the next call", async () => {
     const m = await meter(LIMITS, 1);
-    expect(await m.mayCall()).toBe(true);
-    await m.onUsage("claude-sonnet-4-6", usage(CALL_RESERVE_MICRO_USD + 15));
-    expect(await m.mayCall()).toBe(false);
+    expect(await m.mayCall("wizard")).toBe(true);
+    expect(await m.mayCall("verdict")).toBe(true);
+    // Spend just over the wizard's call reserve: verdict reserve is now short, wizard still fits.
+    await m.onUsage("claude-sonnet-5-6", usage(WIZARD_CALL_RESERVE_MICRO_USD + 10));
+    expect(await m.mayCall("verdict")).toBe(false);
+    expect(await m.mayCall("wizard")).toBe(true);
+    // Spend enough to also drop below the wizard call reserve.
+    await m.onUsage("claude-sonnet-5-6", usage(WIZARD_CALL_RESERVE_MICRO_USD + 10));
+    expect(await m.mayCall("wizard")).toBe(false);
+  });
+
+  it("stops without booking a guess if an unpriced model reaches onUsage", async () => {
+    const m = await meter(LIMITS, 1);
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    await m.onUsage("claude-unpriced-99", { input_tokens: 100, output_tokens: 100 });
+    expect(await m.mayCall("wizard")).toBe(false);
+    expect((await ledger("all")).spentMicroUsd).toBe(0);
   });
 
   it("refuses a source at its cap until UTC midnight, without blocking its address", async () => {
@@ -400,7 +447,7 @@ describe("mid-council limits", () => {
     const calls = mockAnthropic();
     const m = await meter();
     await db.update(spendLedgers).set({ spentMicroUsd: 590_010 }).where(eq(spendLedgers.scope, `i:${await hashIp(IP)}`));
-    await m.onUsage("claude-sonnet-4-6", usage(15_000));
+    await m.onUsage("claude-sonnet-5-6", usage(15_000));
     expect(await m.mayCall()).toBe(false);
     expect(await isBlocked(env.RATE_LIMIT, await hashIp(IP))).toBe(false);
     await m.close();
@@ -422,12 +469,12 @@ describe("mid-council limits", () => {
     const old = await insertCouncil(db, { visitorId: "x", question: "q" });
     await db.update(councils).set({ costMicroUsd: 5 * USD, createdAt: Date.now() - 61 * 60_000 }).where(eq(councils.id, old));
     const m = await meter();
-    await m.onUsage("claude-sonnet-4-6", usage(15_000));
+    await m.onUsage("claude-sonnet-5-6", usage(15_000));
     expect(await env.RATE_LIMIT.get(TRIP_KEY)).toBeNull();
 
     const recent = await insertCouncil(db, { visitorId: "y", question: "q" });
     await db.update(councils).set({ costMicroUsd: 740_000 }).where(eq(councils.id, recent));
-    await m.onUsage("claude-sonnet-4-6", usage(15_000));
+    await m.onUsage("claude-sonnet-5-6", usage(15_000));
     expect(await env.RATE_LIMIT.get(TRIP_KEY)).not.toBeNull();
     expect(await m.mayCall()).toBe(false);
     expect((await ask()).status).toBe(429);
@@ -444,7 +491,7 @@ describe("mid-council limits", () => {
     const m = await meter();
     vi.spyOn(console, "error").mockImplementation(() => {});
     vi.spyOn(db, "batch").mockRejectedValue(new Error("D1 is down"));
-    await m.onUsage("claude-sonnet-4-6", usage(15_000));
+    await m.onUsage("claude-sonnet-5-6", usage(15_000));
     expect(await m.mayCall()).toBe(false);
   });
 });

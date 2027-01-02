@@ -142,3 +142,11 @@ is unsalted, so it is a pseudonym and not anonymous. A Worker that dies mid-coun
 leaves its reservation held until the day ends, which errs towards spending less.
 
 The provider-side monthly limit (layer 5) stays as the backstop outside this code.
+
+## Amendment (2027-01-02): Claude 5.6 models, active caching, and per-model reserves
+
+Wizards now run on `claude-sonnet-5-6` (`effort: low`, `maxTokens: 2048`) and the Clerk's verdict runs on `claude-opus-5-6` (`effort: medium`, `maxTokens: 2048`), while `claude-sonnet-4-6` stays in `src/spend/pricing.ts` for rollback.
+
+- **Prompt caching is now active.** Claude 5.6 lowered the minimum cacheable prefix from 1,024 tokens to 512 tokens and bills cache reads at 0.05× base input ($0.10/MTok on Sonnet 5.6, $0.20/MTok on Opus 5.6). Each wizard's tool schema + system prompt (~1.3k tokens) now caches automatically on the first call and hits cache on subsequent councils within 5 minutes — superseding the 2026-05-25 sub-threshold caveat above.
+- **Per-model worst-case reserves.** Instead of one hardcoded attempt reserve, `src/spend/limits.ts` derives each call's reserve from `src/spend/pricing.ts` and the toolcall's declared `@maxTokens` (about 3¢ per Sonnet 5.6 wizard attempt and 6¢ per Opus 5.6 verdict attempt). Any model missing from the price table fails codegen and tests instead of booking a guess.
+- **All dollar and count limits stay unchanged** ($2/day, $20/month, $0.75/hour burst, $0.60/source/day, 30 global/day, 5/IP/day, 5/visitor/day, 7 wizards max).

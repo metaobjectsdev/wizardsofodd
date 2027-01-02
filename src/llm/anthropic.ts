@@ -54,6 +54,9 @@ export type SystemBlock = {
   cache_control?: { type: "ephemeral" };
 };
 
+/** Anthropic Messages API `output_config.effort` levels. */
+export type AnthropicEffort = "low" | "medium" | "high" | "xhigh" | "max";
+
 const API_URL = "https://api.anthropic.com/v1/messages";
 
 export interface CompleteStructuredParams<T> {
@@ -64,6 +67,8 @@ export interface CompleteStructuredParams<T> {
   model: string;
   /** max_tokens. No default here: the generated toolcall wrappers pass the toolcall's @maxTokens. */
   maxTokens: number;
+  /** Optional `output_config.effort` level from the toolcall's @effort. */
+  effort?: AnthropicEffort;
   /** injectable for tests; defaults to global fetch */
   fetchImpl?: typeof fetch;
   /** Records what each attempt cost. */
@@ -109,7 +114,10 @@ function buildRequestBody<T>(params: CompleteStructuredParams<T>, stream: boolea
       // Only set on streamed requests; accumulated JSON is still parsed & Zod-checked.
       ...(stream ? { eager_input_streaming: true } : {}),
     }],
-    tool_choice: { type: "tool", name: params.toolName },
+    // Claude 5.6 models reject forced tool_choice ("tool"/"any"); "auto" works
+    // on all models, and a reply without the tool call falls into the malformed retry.
+    tool_choice: { type: "auto" },
+    ...(params.effort !== undefined ? { output_config: { effort: params.effort } } : {}),
     ...(stream ? { stream: true } : {}),
   });
 }
@@ -288,10 +296,11 @@ function withTimeout<R>(
 }
 
 /**
- * Stream a forced tool_use response from Anthropic's Messages API (`stream: true`).
- * Yields `{ type: "delta", delta }` pieces as `params.streamField` grows, then
- * validates the completed tool input with `params.toolSchema` and yields
- * `{ type: "result", value }`.
+ * Stream a tool_use response from Anthropic's Messages API (`stream: true`).
+ * Skips any non-tool blocks (such as leading `thinking` blocks) until the named
+ * `tool_use` block arrives, yields `{ type: "delta", delta }` pieces as
+ * `params.streamField` grows, then validates the completed tool input with
+ * `params.toolSchema` and yields `{ type: "result", value }`.
  *
  * Usage accounting: `onUsage` is called at most once per billed attempt — with
  * merged real tokens when `message_start` + `message_delta` usage arrived, or
