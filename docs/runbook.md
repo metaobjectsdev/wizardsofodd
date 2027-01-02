@@ -192,7 +192,7 @@ never on the command line). The host-side copies live in
 | Secret | Source | What it does |
 |---|---|---|
 | `ANTHROPIC_API_KEY` | Anthropic console → Settings → API Keys | LLM calls for council |
-| `TURNSTILE_SECRET` | CF Zero Trust → Turnstile → widget secret | Verifies visitor Turnstile tokens |
+| `TURNSTILE_SECRET` | Cloudflare dashboard → Turnstile → widget secret | Verifies visitor Turnstile tokens |
 | `SEARCH_URL` | Your search endpoint | Optional SearXNG search base URL |
 | `CF_ACCESS_CLIENT_ID` | CF Zero Trust → Access → Service Auth → Service Tokens → `wizardsofodd-worker` | Search-endpoint auth |
 | `CF_ACCESS_CLIENT_SECRET` | Same | (paired with above; shown ONCE on creation) |
