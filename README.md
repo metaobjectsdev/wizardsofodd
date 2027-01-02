@@ -26,7 +26,7 @@ disposable artifact. This app is a working proof: **one spine → many outputs, 
 | field-level `extends: <Source>.<field>` lineage | `lineageMappers` (custom) | typed copies between `WizardOutput` and its descendants, and the public `SharedCouncil` view of a council row (`src/db/generated/*.lineage.ts`) | persistence, share page + JSON, prompt payloads |
 | `object.value` payloads + `template.prompt` | `promptRender` (shipped) | typed render handles (`src/render/generated/prompts.ts`) | `src/council/prompts.ts` |
 | Mustache text (`data/templates/`) | `mustacheTemplates` (custom) | inlined template map + its `templateProvider` (`src/render/generated/templates.ts`) | every render call |
-| `template.toolcall` (with `@model`, `@maxTokens`) | `structuredCompletion` (custom) | Anthropic `tool_use` wrappers carrying the model id and token budget + retry/fallback ladder (`src/llm/generated/toolcalls.ts`) | orchestrator |
+| `template.toolcall` (with `@model`, `@effort`, `@maxTokens`) | `structuredCompletion` (custom) | Anthropic `tool_use` wrappers carrying the model id, effort and token budget + retry/fallback ladder (`src/llm/generated/toolcalls.ts`) | orchestrator |
 | `template.streamFrame` (a **project-local subtype**) | `sseFrames` (custom) | `CouncilFrame` discriminated union + `encodeCouncilFrame` / `toCouncilFrame` (`src/web/generated/council-frames.ts`) | orchestrator, Worker **and** React reducer |
 | Wizard instance data (`data/wizards/`) | `wizardData` (custom) | typed roster, with the text written for the model in a file of its own that the browser never loads (`src/personas/generated/`) | orchestrator + gallery |
 | model schema + `requirement.functional` ledger | `agentDocsFile`, `docsSiteFile` (shipped) | coding-agent schema & requirements pages (`docs/generated/agent/`) + browsable explorer site (`docs/generated/site/`, git-ignored build output) | coding agents (`.metaobjects/AGENTS.md`) + metaobjects.dev |
@@ -127,9 +127,9 @@ registering its own vocabulary, strict-provenance-clean (ADR-0023):
 
 - a **project-local `template.streamFrame` subtype** (the SSE envelope — MetaObjects core has
   no such concept), and
-- two attrs **added to** the core `template.toolcall` subtype: `@retryReminder` (Anthropic-specific)
-  and `@model` (target model id), with the structured fallback payload riding the registered
-  `attr.properties` bag.
+- three attrs **added to** the core `template.toolcall` subtype: `@retryReminder` and
+  `@effort` (Anthropic-specific) plus `@model` (target model id), with the structured
+  fallback payload riding the registered `attr.properties` bag.
 
 Our owned and custom generators (`compositionLoaders`, `lineageMappers`, `mustacheTemplates`,
 `sseFrames`, `structuredCompletion`, `wizardData`) implement the same `Generator` interface as

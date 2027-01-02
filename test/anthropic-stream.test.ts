@@ -116,13 +116,19 @@ describe("streamStructured + streamEmitWizardTake", () => {
 
     let sentStreamFlag: unknown;
     let sentEagerFlag: unknown;
+    let sentToolChoice: unknown;
+    let sentOutputConfig: unknown;
     let syncEagerFlag: unknown;
     const streamFetch: typeof fetch = async (_url, init) => {
       const parsed = JSON.parse(String(init?.body ?? "{}")) as {
         stream?: unknown;
+        tool_choice?: unknown;
+        output_config?: unknown;
         tools?: Array<{ eager_input_streaming?: unknown }>;
       };
       sentStreamFlag = parsed.stream;
+      sentToolChoice = parsed.tool_choice;
+      sentOutputConfig = parsed.output_config;
       sentEagerFlag = parsed.tools?.[0]?.eager_input_streaming;
       return buildAnthropicSseResponse({
         chunkSize: 5,
@@ -178,14 +184,103 @@ describe("streamStructured + streamEmitWizardTake", () => {
 
     expect(sentStreamFlag).toBe(true);
     expect(sentEagerFlag).toBe(true);
+    expect(sentToolChoice).toEqual({ type: "auto" });
+    expect(sentOutputConfig).toEqual({ effort: "low" });
     expect(syncEagerFlag).toBeUndefined();
     expect(deltas.length).toBeGreaterThan(3);
     expect(deltas.join("")).toBe(VALID_TAKE.takeMarkdown);
     expect(streamedResult).toEqual(syncResult);
     expect(streamUsages).toEqual(syncUsages);
-    expect(costMicroUsd("claude-sonnet-4-6", streamUsages[0]!)).toBe(
-      costMicroUsd("claude-sonnet-4-6", syncUsages[0]!),
+    expect(costMicroUsd("claude-sonnet-5-6", streamUsages[0]!)).toBe(
+      costMicroUsd("claude-sonnet-5-6", syncUsages[0]!),
     );
+  });
+
+  it("skips a leading thinking block in SSE before streaming the tool_use block", async () => {
+    const json = JSON.stringify(VALID_TAKE);
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(
+          sseFrame("message_start", {
+            type: "message_start",
+            message: { id: "msg_t", type: "message", role: "assistant", content: [], usage: { input_tokens: 500, output_tokens: 1 } },
+          }),
+        );
+        // Block 0: adaptive thinking block (must be ignored completely)
+        controller.enqueue(
+          sseFrame("content_block_start", {
+            type: "content_block_start",
+            index: 0,
+            content_block: { type: "thinking", thinking: "" },
+          }),
+        );
+        controller.enqueue(
+          sseFrame("content_block_delta", {
+            type: "content_block_delta",
+            index: 0,
+            delta: { type: "thinking_delta", thinking: '{"takeMarkdown":"DEC0Y"}' },
+          }),
+        );
+        controller.enqueue(
+          sseFrame("content_block_delta", {
+            type: "content_block_delta",
+            index: 0,
+            delta: { type: "signature_delta", signature: "sig_abc" },
+          }),
+        );
+        controller.enqueue(sseFrame("content_block_stop", { type: "content_block_stop", index: 0 }));
+        // Block 1: actual tool_use block
+        controller.enqueue(
+          sseFrame("content_block_start", {
+            type: "content_block_start",
+            index: 1,
+            content_block: { type: "tool_use", id: "toolu_1", name: "emit_wizard_take", input: {} },
+          }),
+        );
+        for (let i = 0; i < json.length; i += 11) {
+          controller.enqueue(
+            sseFrame("content_block_delta", {
+              type: "content_block_delta",
+              index: 1,
+              delta: { type: "input_json_delta", partial_json: json.slice(i, i + 11) },
+            }),
+          );
+        }
+        controller.enqueue(sseFrame("content_block_stop", { type: "content_block_stop", index: 1 }));
+        controller.enqueue(
+          sseFrame("message_delta", {
+            type: "message_delta",
+            delta: { stop_reason: "tool_use", stop_sequence: null },
+            usage: { output_tokens: 180 },
+          }),
+        );
+        controller.enqueue(sseFrame("message_stop", { type: "message_stop" }));
+        controller.close();
+      },
+    });
+    const fetchImpl: typeof fetch = async () =>
+      new Response(body, { status: 200, headers: { "content-type": "text/event-stream; charset=utf-8" } });
+
+    const deltas: string[] = [];
+    let result: WizardOutputType | null = null;
+    for await (const ev of streamStructured({
+      apiKey: "k",
+      system: "s",
+      messages: [{ role: "user", content: "q" }],
+      model: "claude-sonnet-5-6",
+      maxTokens: 2048,
+      effort: "low",
+      toolName: "emit_wizard_take",
+      toolSchema: WizardOutputInsertSchema,
+      streamField: WizardOutput.takeMarkdown.name,
+      fetchImpl,
+    })) {
+      if (ev.type === "delta") deltas.push(ev.delta);
+      else result = ev.value;
+    }
+
+    expect(deltas.join("")).toBe(VALID_TAKE.takeMarkdown);
+    expect(result).toEqual(VALID_TAKE);
   });
 
   it("treats Anthropic ping frames as signs of life for the idle timeout", async () => {

@@ -5,17 +5,18 @@
 //
 // Why custom: no shipped generator reads template.toolcall. The shipped LLM
 // generators (extractor, output-parser, output-prompt) work from a template.prompt's
-// @responseRef and parse a text reply; this app's replies are forced tool_use
+// @responseRef and parse a text reply; this app's replies are structured tool_use
 // blocks validated against the payload's Zod schema, and nothing shipped emits the
 // call itself, its retry ladder or its fallback.
 //
 // Source of truth: every `template.toolcall` node in the loaded MetaRoot.
 // template.toolcall is a core MO subtype; wizardsofoddProvider EXTENDS it with the
-// Anthropic @retryReminder attr and @model (src/codegen/wizardsofodd-provider.ts), wired in
-// metaobjects.config.ts via the providers: [...] field. Each toolcall node carries:
+// Anthropic @retryReminder, @effort and @model attrs (src/codegen/wizardsofodd-provider.ts),
+// wired in metaobjects.config.ts via the providers: [...] field. Each toolcall node carries:
 //   @toolName       wire tool name surfaced to Anthropic
 //   @payloadRef     value-object whose Insert Zod schema is the runtime tool schema
-//   @model          model id sent as the request's `model` (project provider)
+//   @model          model id sent as the request's `model` (project provider; must be priced)
+//   @effort         (optional) Anthropic output_config.effort level (project provider)
 //   @maxTokens      token budget sent as the request's `max_tokens` (core attr)
 //   @retryReminder  reminder appended on retry when the initial call fails
 //   @fallback       (optional) canned payload returned on double-failure
@@ -41,7 +42,14 @@ import {
 } from "@metaobjectsdev/metadata";
 // The Anthropic-flavored attrs live on the project provider; read them through
 // the SAME constants it registers them under (no declared-vs-read drift).
-import { TEMPLATE_ATTR_RETRY_REMINDER, TEMPLATE_ATTR_FALLBACK } from "./wizardsofodd-provider";
+import {
+  TEMPLATE_ATTR_EFFORT,
+  TEMPLATE_ATTR_FALLBACK,
+  TEMPLATE_ATTR_RETRY_REMINDER,
+  TEMPLATE_EFFORT_LEVELS,
+  type TemplateEffortLevel,
+} from "./wizardsofodd-provider";
+import { priceForModel } from "../spend/pricing";
 
 export interface StructuredCompletionOptions {
   /**
@@ -63,6 +71,8 @@ interface ToolcallSpec {
   retryReminder: string;
   /** Target model id (@model, registered on template.toolcall by the project provider). */
   model: string;
+  /** Optional Anthropic output_config.effort level (@effort, registered on template.toolcall). */
+  effort?: TemplateEffortLevel;
   /** Token budget for the structured response (core @maxTokens). */
   maxTokens: number;
   /**
@@ -86,6 +96,7 @@ function discoverToolcalls(ctx: GenContext): ToolcallSpec[] {
     const retryReminder = child.attr(TEMPLATE_ATTR_RETRY_REMINDER);
     const fallback = child.attr(TEMPLATE_ATTR_FALLBACK);
     const model = child.attr(TEMPLATE_ATTR_MODEL);
+    const effort = child.attr(TEMPLATE_ATTR_EFFORT);
     const maxTokens = child.attr(TEMPLATE_ATTR_MAX_TOKENS);
     if (typeof toolName !== "string" || !toolName) {
       throw new Error(`structured-completion: template.toolcall "${child.name}" is missing required @toolName`);
@@ -99,6 +110,13 @@ function discoverToolcalls(ctx: GenContext): ToolcallSpec[] {
     if (typeof model !== "string" || !model) {
       throw new Error(`structured-completion: template.toolcall "${child.name}" is missing required @model`);
     }
+    // Fail codegen immediately if the model is absent from the spend price table.
+    priceForModel(model);
+    if (effort !== undefined && (typeof effort !== "string" || !(TEMPLATE_EFFORT_LEVELS as readonly string[]).includes(effort))) {
+      throw new Error(
+        `structured-completion: template.toolcall "${child.name}" has invalid @effort "${String(effort)}" (allowed: ${TEMPLATE_EFFORT_LEVELS.join(", ")})`,
+      );
+    }
     if (typeof maxTokens !== "number" || !Number.isInteger(maxTokens) || maxTokens <= 0) {
       throw new Error(`structured-completion: template.toolcall "${child.name}" is missing required @maxTokens (a positive integer)`);
     }
@@ -110,6 +128,7 @@ function discoverToolcalls(ctx: GenContext): ToolcallSpec[] {
       payloadRef: stripPackage(payloadRef),
       retryReminder,
       model,
+      ...(effort !== undefined ? { effort: effort as TemplateEffortLevel } : {}),
       maxTokens,
       ...(fallback !== undefined ? { fallback: fallback as Record<string, unknown> } : {}),
     });
@@ -144,6 +163,9 @@ function emitStreamToolcallFunction(spec: ToolcallSpec): string {
   const reminderConst = `${screamingSnake(spec.name)}_REMINDER`;
   const modelConst = `${screamingSnake(spec.name)}_MODEL`;
   const maxTokensConst = `${screamingSnake(spec.name)}_MAX_TOKENS`;
+  const effortConst = spec.effort !== undefined ? `${screamingSnake(spec.name)}_EFFORT` : null;
+  const effortLine = effortConst ? `\n        effort: ${effortConst},` : "";
+  const effortLineTry = effortConst ? `\n      effort: ${effortConst},` : "";
   const payload = spec.payloadRef;
   const schemaImport = `${payload}InsertSchema`;
   const hasFallback = spec.fallback !== undefined;
@@ -156,7 +178,7 @@ function emitStreamToolcallFunction(spec: ToolcallSpec): string {
         toolName: ${JSON.stringify(spec.toolName)},
         toolSchema: ${schemaImport},
         model: ${modelConst},
-        maxTokens: ${maxTokensConst},
+        maxTokens: ${maxTokensConst},${effortLine}
         ...optional,
       });
       yield { type: "result", value };`;
@@ -168,7 +190,7 @@ function emitStreamToolcallFunction(spec: ToolcallSpec): string {
         toolName: ${JSON.stringify(spec.toolName)},
         toolSchema: ${schemaImport},
         model: ${modelConst},
-        maxTokens: ${maxTokensConst},
+        maxTokens: ${maxTokensConst},${effortLine}
         streamField: p.streamField,
         ...streamOptional,
       });`;
@@ -202,7 +224,7 @@ ${retryStream}
       toolName: ${JSON.stringify(spec.toolName)},
       toolSchema: ${schemaImport},
       model: ${modelConst},
-      maxTokens: ${maxTokensConst},
+      maxTokens: ${maxTokensConst},${effortLineTry}
       streamField: p.streamField,
       ...streamOptional,
     })) {
@@ -229,6 +251,9 @@ function emitToolcallFunction(spec: ToolcallSpec, emitStream: boolean): string {
   const reminderConst = `${screamingSnake(spec.name)}_REMINDER`;
   const modelConst = `${screamingSnake(spec.name)}_MODEL`;
   const maxTokensConst = `${screamingSnake(spec.name)}_MAX_TOKENS`;
+  const effortConst = spec.effort !== undefined ? `${screamingSnake(spec.name)}_EFFORT` : null;
+  const effortLineTry = effortConst ? `\n      effort: ${effortConst},` : "";
+  const effortLineRetry = effortConst ? `\n        effort: ${effortConst},` : "";
   const payload = spec.payloadRef;
   const schemaImport = `${payload}InsertSchema`;
   const hasFallback = spec.fallback !== undefined;
@@ -240,7 +265,7 @@ function emitToolcallFunction(spec: ToolcallSpec, emitStream: boolean): string {
       toolName: ${JSON.stringify(spec.toolName)},
       toolSchema: ${schemaImport},
       model: ${modelConst},
-      maxTokens: ${maxTokensConst},
+      maxTokens: ${maxTokensConst},${effortLineTry}
       ...optional,
     });`;
 
@@ -251,7 +276,7 @@ function emitToolcallFunction(spec: ToolcallSpec, emitStream: boolean): string {
         toolName: ${JSON.stringify(spec.toolName)},
         toolSchema: ${schemaImport},
         model: ${modelConst},
-        maxTokens: ${maxTokensConst},
+        maxTokens: ${maxTokensConst},${effortLineRetry}
         ...optional,
       });`;
 
@@ -288,9 +313,13 @@ ${retryBlock}
 
   const streamFn = emitStream ? `\n${emitStreamToolcallFunction(spec)}` : "";
 
-  return `const ${modelConst} = ${JSON.stringify(spec.model)};
-const ${maxTokensConst} = ${spec.maxTokens};
-const ${reminderConst} =
+  const effortDecl = effortConst
+    ? `export const ${effortConst} = ${JSON.stringify(spec.effort)} as const;\n`
+    : "";
+
+  return `export const ${modelConst} = ${JSON.stringify(spec.model)};
+export const ${maxTokensConst} = ${spec.maxTokens};
+${effortDecl}const ${reminderConst} =
   ${JSON.stringify(spec.retryReminder)};
 ${fallbackDecl}
 export async function ${fnName}(p: ToolcallParams): Promise<${payload}> {
@@ -355,12 +384,12 @@ function pickStreamOptional<T>(
 // Source of truth: every template.toolcall node under metaobjects/.
 //
 // Each callEmit<Name>(params) wrapper calls completeStructured with the
-// configured tool name, payload schema, model id and max_tokens (@model and
-// @maxTokens on the template.toolcall). On a MALFORMED first response the
-// wrapper retries ONCE with a stricter reminder appended to the system
-// prompt. If the YAML declares a \`fallback\`, malformed double-failure returns
-// the canned payload; otherwise it rethrows. Transport/API errors (rate limit,
-// overload, server error) are NOT retried and NOT turned into a fallback —
+// configured tool name, payload schema, model id, max_tokens and optional
+// effort (@model, @maxTokens, @effort on the template.toolcall). On a MALFORMED
+// first response the wrapper retries ONCE with a stricter reminder appended to
+// the system prompt. If the YAML declares a \`fallback\`, malformed double-failure
+// returns the canned payload; otherwise it rethrows. Transport/API errors (rate
+// limit, overload, server error) are NOT retried and NOT turned into a fallback —
 // they propagate, so the caller can surface an honest failure instead of a
 // fabricated result.
 

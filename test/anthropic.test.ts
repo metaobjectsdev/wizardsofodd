@@ -81,10 +81,10 @@ describe("completeStructured", () => {
     ).rejects.toThrow(/429/);
   });
 
-  it("sends tool_choice forcing the named tool", async () => {
-    const captured: { body?: string } = {};
+  it("sends tool_choice auto and optional output_config.effort", async () => {
+    const captured: Array<{ body: Record<string, unknown> }> = [];
     const fetchImpl: typeof fetch = (async (_url: string, init: RequestInit) => {
-      captured.body = init.body as string;
+      captured.push({ body: JSON.parse(init.body as string) as Record<string, unknown> });
       return new Response(
         JSON.stringify({ content: [{ type: "tool_use", name: "t", input: { stance: "a", note: "n" } }] }),
         { status: 200, headers: { "content-type": "application/json" } },
@@ -96,15 +96,53 @@ describe("completeStructured", () => {
       messages: [{ role: "user", content: "u" }],
       toolName: "t",
       toolSchema: schema,
+      model: "claude-opus-5-6",
+      maxTokens: 2048,
+      effort: "medium",
+      fetchImpl,
+    });
+    await completeStructured<T>({
+      apiKey: "x",
+      system: "sys",
+      messages: [{ role: "user", content: "u" }],
+      toolName: "t",
+      toolSchema: schema,
       model: "claude-sonnet-4-6",
       maxTokens: 1024,
       fetchImpl,
     });
-    const body = JSON.parse(captured.body!);
-    expect(body.tool_choice).toEqual({ type: "tool", name: "t" });
-    expect(Array.isArray(body.tools)).toBe(true);
-    expect(body.tools[0].name).toBe("t");
-    expect(body.tools[0].input_schema.type).toBe("object");
+    const withEffort = captured[0]!.body;
+    expect(withEffort.tool_choice).toEqual({ type: "auto" });
+    expect(withEffort.output_config).toEqual({ effort: "medium" });
+    expect(Array.isArray(withEffort.tools)).toBe(true);
+    const tools = withEffort.tools as Array<{ name: string; input_schema: { type: string } }>;
+    expect(tools[0]!.name).toBe("t");
+    expect(tools[0]!.input_schema.type).toBe("object");
+
+    const withoutEffort = captured[1]!.body;
+    expect(withoutEffort.tool_choice).toEqual({ type: "auto" });
+    expect(withoutEffort.output_config).toBeUndefined();
+  });
+
+  it("skips a leading thinking block before the tool_use block", async () => {
+    const fetchImpl = fakeFetch({
+      content: [
+        { type: "thinking", thinking: "weighing both sides...", signature: "sig_123" },
+        { type: "tool_use", name: "emit_take", input: { stance: "b", note: "after thinking" } },
+      ],
+    });
+    const got = await completeStructured<T>({
+      apiKey: "x",
+      system: "sys",
+      messages: [{ role: "user", content: "u" }],
+      toolName: "emit_take",
+      toolSchema: schema,
+      model: "claude-opus-5-6",
+      maxTokens: 2048,
+      effort: "medium",
+      fetchImpl,
+    });
+    expect(got).toEqual({ stance: "b", note: "after thinking" });
   });
 
   it("throws when no tool_use block is in the response", async () => {

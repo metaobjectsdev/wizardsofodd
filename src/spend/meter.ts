@@ -1,13 +1,20 @@
 import type { Db } from "../db/client";
 import { closedState, tripBreaker, type ControlsEnv } from "./controls";
 import { chargeCouncil, releaseReservation, type Admission } from "./ledger";
-import { ATTEMPT_RESERVE_MICRO_USD, CALL_RESERVE_MICRO_USD, type SpendLimits } from "./limits";
+import {
+  attemptReserveForModel,
+  VERDICT_CALL_RESERVE_MICRO_USD,
+  WIZARD_CALL_RESERVE_MICRO_USD,
+  type SpendLimits,
+} from "./limits";
 import { costMicroUsd, type AnthropicUsage } from "./pricing";
+
+export type CallKind = "wizard" | "verdict";
 
 /** What a council needs from its budget. */
 export interface CouncilBudget {
   /** Asked before every LLM call; false ends the council early. */
-  mayCall(): Promise<boolean>;
+  mayCall(kind?: CallKind): Promise<boolean>;
   /** Told about every LLM attempt that may have cost money; null usage means the cost is unknown. */
   onUsage(model: string, usage: AnthropicUsage | null): Promise<void>;
 }
@@ -27,15 +34,23 @@ export class CouncilMeter implements CouncilBudget {
     this.reserved = admission.reservedMicroUsd;
   }
 
-  async mayCall(): Promise<boolean> {
+  async mayCall(kind: CallKind = "wizard"): Promise<boolean> {
     // The call's worst case has to be covered by what this council still holds.
-    if (this.stopped || this.reserved < CALL_RESERVE_MICRO_USD) return false;
+    const needed = kind === "verdict" ? VERDICT_CALL_RESERVE_MICRO_USD : WIZARD_CALL_RESERVE_MICRO_USD;
+    if (this.stopped || this.reserved < needed) return false;
     return (await closedState(this.env)) === null;
   }
 
   /** Never throws: a paid-for answer is still delivered, but no further call is made. */
   async onUsage(model: string, usage: AnthropicUsage | null): Promise<void> {
-    const cost = costMicroUsd(model, usage) ?? ATTEMPT_RESERVE_MICRO_USD;
+    let cost: number;
+    try {
+      cost = costMicroUsd(model, usage) ?? attemptReserveForModel(model);
+    } catch (err) {
+      this.stopped = true;
+      console.error("[spend] unpriced model; refusing to guess cost and stopping the council", err);
+      return;
+    }
     const release = Math.min(cost, this.reserved);
     try {
       const totals = await chargeCouncil(this.db, this.admission, this.councilId, {

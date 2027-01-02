@@ -1,4 +1,4 @@
-// Project-local MetaDataTypeProvider: adds two attrs to the core
+// Project-local MetaDataTypeProvider: adds three attrs to the core
 // `template.toolcall` subtype AND registers a project-specific
 // `template.streamFrame` subtype.
 //
@@ -12,7 +12,9 @@
 // It also adds @model, the target model id. Core declares @model on template.prompt
 // (the LLM overlay, peer of @maxTokens) but not on template.toolcall, which carries
 // @maxTokens only. Here the toolcall is what makes the request, so the model it
-// targets is declared beside its token budget, under the same core attr name.
+// targets is declared beside its token budget, under the same core attr name. It
+// also adds @effort (Anthropic's output_config.effort level, a closed list) beside
+// @model and @maxTokens so effort lives in the model rather than in runtime code.
 //
 // @fallback (the canned payload returned on double-failure) is NOT a first-class
 // attr. Under strict metadata provenance (ADR-0023) an undeclared @-attr fails
@@ -50,6 +52,9 @@ import {
 // Attrs this provider adds to the CORE template.toolcall subtype:
 export const TEMPLATE_ATTR_RETRY_REMINDER = "retryReminder";
 export const TEMPLATE_ATTR_FALLBACK = "fallback"; // rides the attr.properties bag, NOT a registered attr (see header)
+export const TEMPLATE_ATTR_EFFORT = "effort";
+export const TEMPLATE_EFFORT_LEVELS = ["low", "medium", "high", "xhigh", "max"] as const;
+export type TemplateEffortLevel = (typeof TEMPLATE_EFFORT_LEVELS)[number];
 // The project-local template.streamFrame subtype + its attr:
 export const TEMPLATE_SUBTYPE_STREAM_FRAME = "streamFrame";
 export const TEMPLATE_ATTR_EVENT_NAME = "eventName";
@@ -58,7 +63,7 @@ export const wizardsofoddProvider: MetaDataTypeProvider = {
   id: "wizardsofodd-anthropic-toolcall",
   dependencies: ["metaobjects-core-types"],
   description:
-    "Extends core template.toolcall with an Anthropic-flavored wire attr (@retryReminder) and the target model id (@model); registers the project-local template.streamFrame subtype.",
+    "Extends core template.toolcall with Anthropic wire attrs (@retryReminder, @effort) and the target model id (@model); registers the project-local template.streamFrame subtype.",
   registerTypes(registry) {
     registry.extend(TYPE_TEMPLATE, TEMPLATE_SUBTYPE_TOOLCALL, {
       attributes: [
@@ -75,6 +80,14 @@ export const wizardsofoddProvider: MetaDataTypeProvider = {
           required: false,
           description:
             "Target model id for this tool call (LLM-specific). Same name and meaning as core @model on template.prompt.",
+        },
+        {
+          name: TEMPLATE_ATTR_EFFORT,
+          valueType: ATTR_SUBTYPE_STRING,
+          required: false,
+          allowedValues: TEMPLATE_EFFORT_LEVELS,
+          description:
+            "Anthropic-specific: output_config.effort level sent on the Messages API request (controls adaptive thinking depth and token spend). Omitted when not declared.",
         },
       ],
     });
