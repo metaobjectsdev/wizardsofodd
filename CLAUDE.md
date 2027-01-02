@@ -7,8 +7,8 @@ MetaObjects working rules.
 ## What this is
 
 **The Wizards of Odd** — a live public app at https://wizardsofodd.com: a council of
-ten eccentric AI wizard personas (five run by default; the visitor can seat up to
-seven) answers a question via Anthropic tool-calls, then a Clerk delivers a verdict,
+ten eccentric AI wizard personas (five run by default; `CouncilRequest.wizardIds`
+bounds how many a visitor can seat) answers a question via Anthropic tool-calls, then a Clerk delivers a verdict,
 streamed over SSE. It's also a **reference implementation of MetaObjects** — one typed
 metadata spine drives the DB schema, the API types, the LLM prompts, and the SSE
 protocol, with a build-time drift gate. See [`README.md`](README.md) and
@@ -32,11 +32,12 @@ protocol, with a build-time drift gate. See [`README.md`](README.md) and
 
 ```
 metaobjects/          the metadata SPINE (typed, durable)
-  meta-*.yaml           entities (Council, CouncilTurn, SpendLedger) + value-objects (WizardOutput, payloads, …)
+  meta-*.yaml           entities (Council, CouncilTurn, SpendLedger, Limit) + value-objects (WizardOutput, payloads, …)
   abstracts/            shared abstract fields (shortSlug, the stance enums)
   prompts/              template.prompt declarations (meta-prompts-{wizards,verdict}.yaml)
   toolcalls/            template.toolcall declarations
   sse-frames/           template.streamFrame (a PROJECT-LOCAL subtype) + payload value-objects
+rows/                 fixed rows for entities (`Limit.yaml` — usage and spend limits, synced via `meta migrate`)
 data/                 instance data OUTSIDE the spine (loadMemory() treats metaobjects/ as metadata)
   wizards/*.yaml         the 10 wizard personas, one file each
   templates/            external Mustache prompt text (wizards/, verdict/)

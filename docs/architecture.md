@@ -36,10 +36,10 @@ A single Cloudflare Worker handles everything:
         │       ASSETS      Fetcher    (static-asset binding)      │
         │       RATE_LIMIT  KVNamespace (switches + block list)    │
         │       DB          D1Database  (councils, council_turns,  │
-        │                   spend_ledger)                          │
+        │                   spend_ledger, usage_limit)             │
         │     Vars:                                                │
-        │       KILL_SWITCH, SEARCH_URL, the count and dollar      │
-        │       limits (see ADR-0008)                              │
+        │       KILL_SWITCH, TURNSTILE_SITE_KEY (the count and     │
+        │       dollar limits live in usage_limit; see ADR-0008)   │
         │     Secrets:                                             │
         │       ANTHROPIC_API_KEY                                  │
         │       CF_ACCESS_CLIENT_ID, CF_ACCESS_CLIENT_SECRET       │
@@ -65,7 +65,7 @@ A single Cloudflare Worker handles everything:
 ## Request flow: POST /api/council
 
 1. **Validate** — empty/whitespace question → 400. `length > 600` → 400.
-   More than `MAX_WIZARDS_PER_COUNCIL` wizards → 400.
+   More wizards than `CouncilRequest.wizardIds` allows → 400.
 2. **Gates** — each refuses with a 429 and an in-character message, cheapest first:
    the site is open (kill switch, burst trip); the request carries
    `cf-connecting-ip` and its hash is not on the block list; Turnstile passes.
@@ -132,7 +132,7 @@ D1 and KV answer. It returns 200 with
 `{"ok":true,"checks":{...}}`, or 503 with the failing check set to `false`.
 
 `GET /api/health/spend` is the spend monitor's probe: `200 {"state":"ok"}`, or 503 with
-`warn`, `capped`, `killed` or `tripped`. It never states an amount.
+`warn`, `capped`, `fault`, `killed` or `tripped`. It never states an amount.
 
 `GET /version.json` serves the build stamp that `vite build` writes to `public/version.json`
 (`src/handlers/version.ts`, `src/config/version-file.ts`). It is answered by the Worker, not by

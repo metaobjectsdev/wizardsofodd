@@ -6,7 +6,8 @@ import { GUILD } from "./personas/generated/guild";
 import { search } from "./llm/web-search";
 import { verifyTurnstile } from "./middleware/turnstile";
 import { blockIp, closedState, hashIp, isBlocked } from "./spend/controls";
-import { admitCouncil, countTurnstileFailure, releaseReservation, type Admission } from "./spend/ledger";
+import { MAX_WIZARDS_PER_COUNCIL } from "./config/council-limits";
+import { admitCouncil, countTurnstileFailure, releaseReservation, type Admission, type RefusalReason } from "./spend/ledger";
 import { councilReserveMicroUsd, readLimits, type SpendLimits } from "./spend/limits";
 import { CouncilMeter } from "./spend/meter";
 import { getDb, type Db } from "./db/client";
@@ -31,19 +32,7 @@ export interface Env {
   RATE_LIMIT: KVNamespace;
   DB: D1Database;
   ANTHROPIC_API_KEY: string;
-  MAX_QUESTIONS_PER_DAY: string;
-  GLOBAL_MAX_PER_DAY: string;
   KILL_SWITCH: string;
-  IP_MAX_PER_DAY: string;
-  MAX_WIZARDS_PER_COUNCIL: string;
-  /** Dollar limits; src/spend/limits.ts holds the defaults and what each one covers. */
-  DAILY_SPEND_CAP_USD: string;
-  MONTHLY_SPEND_CAP_USD: string;
-  DAILY_SPEND_WARN_USD: string;
-  MONTHLY_SPEND_WARN_USD: string;
-  SOURCE_DAILY_SPEND_CAP_USD: string;
-  BURST_SPEND_CAP_USD: string;
-  TURNSTILE_FAILURES_PER_DAY: string;
   TURNSTILE_SITE_KEY: string;
   TURNSTILE_SECRET: string;
   SEARCH_URL: string;
@@ -68,49 +57,49 @@ function readVisitorId(cookieHeader: string | undefined): string | null {
 
 const REFUSALS = {
   killed: "The Guild has closed its doors for now.",
-  tripped: "The Guild has closed its doors for today; return tomorrow.",
   "no-address": "The Guild cannot tell where you are calling from.",
-  blocked: "The Guild no longer answers this dwelling.",
   turnstile: "The Guild requires proof you are not a ghost.",
-  global: "The Guild is overwhelmed today; return tomorrow.",
-  spend: "The Guild has spent all its candles for now; return tomorrow.",
-  visitor: "You have asked the Guild enough for one day. Return tomorrow.",
-  "visitor-spend": "You have asked the Guild enough for one day. Return tomorrow.",
-  ip: "This dwelling has consulted the Guild enough today.",
-  "ip-spend": "This dwelling has consulted the Guild enough today.",
 } as const;
 
 // ---------------------------------------------------------------------------
 // Gate helper for POST /api/council, cheapest check first: site closed → address
 // known and not blocked → Turnstile → the ledger, which admits the council against
 // every count and dollar limit in one step (src/spend/ledger.ts).
-// Every gate fails closed: an error here ends the request before any LLM call.
+// Every gate fails closed: an error or missing limit row ends the request before
+// any LLM call. The manual kill switch is checked before touching D1.
 // ---------------------------------------------------------------------------
-type GateOk = { ok: true; visitorId: string; setCookie?: string; admission: Admission };
+type GateOk = { ok: true; visitorId: string; setCookie?: string; admission: Admission; limits: SpendLimits };
 type GateFail = { ok: false; response: Response };
 
 async function runGates(
   c: Context<{ Bindings: Env }>,
   db: Db,
-  limits: SpendLimits,
   wizardCount: number,
   cfTurnstileToken: string | undefined,
 ): Promise<GateOk | GateFail> {
-  const refuse = (reason: keyof typeof REFUSALS, setCookie?: string): GateFail => {
+  const refuse = (error: string, setCookie?: string): GateFail => {
     const headers = new Headers({ "content-type": "application/json; charset=utf-8" });
     if (setCookie) headers.set("set-cookie", setCookie);
-    return { ok: false, response: new Response(JSON.stringify({ error: REFUSALS[reason] }), { status: 429, headers }) };
+    return { ok: false, response: new Response(JSON.stringify({ error }), { status: 429, headers }) };
   };
 
   const closed = await closedState(c.env);
-  if (closed) return refuse(closed);
+  if (closed === "killed") return refuse(REFUSALS.killed);
+  if (closed === "tripped") {
+    const limits = await readLimits(db).catch(() => null);
+    return refuse(limits?.messages.tripped ?? REFUSALS.killed);
+  }
 
   // Cloudflare always sets this header (and `wrangler dev` does too), so a request
   // without it came some other way and none of the per-address limits could hold it.
   const clientIp = c.req.header("cf-connecting-ip");
-  if (!clientIp) return refuse("no-address");
+  if (!clientIp) return refuse(REFUSALS["no-address"]);
+
+  const limits = await readLimits(db);
+  if (!limits) return refuse(REFUSALS.killed);
+
   const ipHash = await hashIp(clientIp);
-  if (await isBlocked(c.env.RATE_LIMIT, ipHash)) return refuse("blocked");
+  if (await isBlocked(c.env.RATE_LIMIT, ipHash)) return refuse(limits.messages.blocked);
 
   const turnstile = await verifyTurnstile({
     token: cfTurnstileToken ?? "",
@@ -121,7 +110,7 @@ async function runGates(
     if (turnstile === "rejected" && (await countTurnstileFailure(db, ipHash)) >= limits.turnstileFailuresPerDay) {
       await blockIp(c.env.RATE_LIMIT, ipHash);
     }
-    return refuse("turnstile");
+    return refuse(REFUSALS.turnstile);
   }
 
   // Identify the visitor by the woo_vid cookie; mint a fresh one when absent so
@@ -139,8 +128,18 @@ async function runGates(
     reserveMicroUsd: councilReserveMicroUsd(wizardCount),
     limits,
   });
-  if (typeof admission === "string") return refuse(admission, setCookie);
-  return { ok: true, visitorId, setCookie, admission };
+  if (typeof admission === "string") {
+    const reasonMessage: Record<RefusalReason, string> = {
+      global: limits.messages.global,
+      ip: limits.messages.ip,
+      visitor: limits.messages.visitor,
+      spend: limits.messages.spend,
+      "ip-spend": limits.messages.ipSpend,
+      "visitor-spend": limits.messages.visitorSpend,
+    };
+    return refuse(reasonMessage[admission], setCookie);
+  }
+  return { ok: true, visitorId, setCookie, admission, limits };
 }
 
 // The question cap is declared once, as CouncilRequest.question's maxLength.
@@ -163,16 +162,15 @@ app.post("/api/council", async (c) => {
     return c.json({ error: `Brevity, mortal. Keep it under ${MAX_QUESTION_CHARS} characters.` }, 400);
   }
 
-  const limits = readLimits(c.env);
   const roster = selectRoster(GUILD, wizardIds);
-  if (roster.length > limits.wizardsPerCouncil) {
-    return c.json({ error: `The council table seats ${limits.wizardsPerCouncil} wizards at most. Send some home.` }, 400);
+  if (roster.length > MAX_WIZARDS_PER_COUNCIL) {
+    return c.json({ error: `The council table seats ${MAX_WIZARDS_PER_COUNCIL} wizards at most. Send some home.` }, 400);
   }
 
   const db = getDb(c.env);
-  const gate = await runGates(c, db, limits, roster.length, cfTurnstileToken);
+  const gate = await runGates(c, db, roster.length, cfTurnstileToken);
   if (!gate.ok) return gate.response;
-  const { visitorId, setCookie, admission } = gate;
+  const { visitorId, setCookie, admission, limits } = gate;
 
   const apiKey = c.env.ANTHROPIC_API_KEY;
 

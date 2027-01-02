@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { DEFAULT_MAX_WIZARDS_PER_COUNCIL as MAX_WIZARDS } from "../../config/council-limits";
+import { MAX_WIZARDS_PER_COUNCIL as MAX_WIZARDS } from "../../config/council-limits";
 import { WIZARDS } from "../../personas/generated/wizards";
 
 export const SELECTION_STORAGE_KEY = "woo_wizard_selection";

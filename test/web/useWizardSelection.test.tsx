@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { renderHook, act } from "@testing-library/react";
 import { useWizardSelection, SELECTION_STORAGE_KEY } from "../../src/web/hooks/useWizardSelection";
-import { DEFAULT_MAX_WIZARDS_PER_COUNCIL as MAX } from "../../src/config/council-limits";
+import { MAX_WIZARDS_PER_COUNCIL as MAX } from "../../src/config/council-limits";
 import { WIZARDS } from "../../src/personas/generated/wizards";
 
 const defaultIds = WIZARDS.filter((w) => w.defaultEnabled).map((w) => w.id).sort();

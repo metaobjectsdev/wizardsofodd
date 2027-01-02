@@ -2,7 +2,7 @@
 
 **Status:** Accepted
 **Date:** 2026-05-25
-**Amended:** 2026-12-24 (see [Amendment](#amendment-2026-12-24-the-spend-guard), which replaces layers 3 and 4)
+**Amended:** 2026-12-24 (see [Amendment](#amendment-2026-12-24-the-spend-guard), which replaces layers 3 and 4); 2027-01-02 (see [Amendment 2](#amendment-2027-01-02-limits-as-fixed-rows), which moves the limits from `wrangler.jsonc` vars into `rows/Limit.yaml` and `CouncilRequest.wizardIds`)
 
 ## Context
 
@@ -110,15 +110,16 @@ simultaneous requests can each read the same count and all get through. The Work
 enforces dollar limits itself, and every limit that must hold under concurrency lives
 in D1.
 
-| Limit | Var | Default |
-|---|---|---|
-| Site spend per UTC day / month | `DAILY_SPEND_CAP_USD` / `MONTHLY_SPEND_CAP_USD` | $2 / $20 |
-| Warning level per day / month | `DAILY_SPEND_WARN_USD` / `MONTHLY_SPEND_WARN_USD` | $0.50 / $10 |
-| Spend per address and per visitor, per day | `SOURCE_DAILY_SPEND_CAP_USD` | $0.60 |
-| Site spend in a rolling 60 minutes | `BURST_SPEND_CAP_USD` | $0.75 |
-| Questions per day: site / address / visitor | `GLOBAL_MAX_PER_DAY` / `IP_MAX_PER_DAY` / `MAX_QUESTIONS_PER_DAY` | 30 / 5 / 5 |
-| Wizards per question | `MAX_WIZARDS_PER_COUNCIL` | 7 |
-| Failed Turnstile challenges per address per day | `TURNSTILE_FAILURES_PER_DAY` | 3 |
+The limits are declared once — see [`rows/Limit.yaml`](../../rows/Limit.yaml) for the nine usage and spend limits (with their warning levels and refusal messages) and [`metaobjects/meta-council-request.yaml`](../../metaobjects/meta-council-request.yaml) (`CouncilRequest.wizardIds`) for the maximum wizards per question:
+
+| Limit | Declared in |
+|---|---|
+| Site spend per UTC day / month (and `warnAt` levels) | `rows/Limit.yaml` (`moneyPerDay`, `moneyPerMonth`) |
+| Spend per address and per visitor, per UTC day | `rows/Limit.yaml` (`moneyPerAddress`, `moneyPerVisitor`) |
+| Site spend in any rolling 60 minutes | `rows/Limit.yaml` (`moneyPerHour`) |
+| Questions per UTC day: site / address / visitor | `rows/Limit.yaml` (`questionsPerDay`, `questionsPerAddress`, `questionsPerVisitor`) |
+| Wizards per question | `metaobjects/meta-council-request.yaml` (`CouncilRequest.wizardIds` `validator.array`) |
+| Failed Turnstile challenges per address per UTC day | `rows/Limit.yaml` (`turnstileFailuresPerAddress`) |
 
 - **Reserve, then settle.** One conditional `UPDATE` on `spend_ledger` admits a council
   against every limit and reserves its worst-case cost, or changes nothing. Each LLM
@@ -133,8 +134,10 @@ in D1.
 - **Manual cutoff.** `scripts/kill-switch.sh on` sets `ctl:kill` without a deploy. The
   `KILL_SWITCH` var still works and needs one.
 - **Everything fails closed**, including a missing `cf-connecting-ip` header (layer 3
-  used to let it through) and an unreadable limit, which falls back to its default.
-- **Alerting.** `GET /api/health/spend` answers 503 from the warning level up.
+  used to let it through) and a missing or invalid limit row in `usage_limit`, which
+  refuses new questions with the closed-Guild message (never "no limit").
+- **Alerting.** `GET /api/health/spend` answers 503 from the warning level up, and 503
+  `{"state":"fault"}` if a limit row or warning threshold (`warnAt`) is missing or invalid.
 
 **Costs accepted.** People behind one address share its limits and its block. The
 truncated address hash is now kept on each council (`ip_hash`), not only for a day; it
@@ -142,3 +145,24 @@ is unsalted, so it is a pseudonym and not anonymous. A Worker that dies mid-coun
 leaves its reservation held until the day ends, which errs towards spending less.
 
 The provider-side monthly limit (layer 5) stays as the backstop outside this code.
+
+## Amendment (2027-01-02): limits as fixed rows
+
+Keeping each limit as a `wrangler.jsonc` var duplicated every number across `wrangler.jsonc`,
+`src/spend/limits.ts` defaults, `src/index.ts`, `src/config/council-limits.ts`, requirements,
+and documentation. Each limit is now declared once:
+
+- The nine usage and spend limits are fixed rows of the `Limit` entity
+  (`metaobjects/meta-limit.yaml`, table `usage_limit`), authored in `rows/Limit.yaml`,
+  migrated by `meta migrate --dialect d1`, and drift-checked against D1 by
+  `meta verify --dialect d1`. Each row carries its `max`, optional `warnAt`, and refusal
+  `message`. `readLimits` checks `counts`, `appliesTo`, and `per` against what the code
+  enforces and treats any mismatch or missing row as closed (`killed`). Missing `warnAt`
+  leaves the site open and makes `/api/health/spend` report `fault` (503).
+- The maximum number of wizards per question is declared once as `validator.array` on
+  `CouncilRequest.wizardIds` (`metaobjects/meta-council-request.yaml`) and read by both
+  the Worker and the SPA from the generated schema.
+- Only `KILL_SWITCH` stays in `wrangler.jsonc`, so the emergency stop continues to work
+  even when D1 cannot be read.
+- Technical timeouts (Anthropic stream idle, Anthropic whole-call, Turnstile verify) stay
+  in `src/config/council-limits.ts`.

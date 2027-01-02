@@ -1,8 +1,5 @@
-import type { Env } from "../index";
-import { DEFAULT_MAX_WIZARDS_PER_COUNCIL } from "../config/council-limits";
-
-/** Money is counted in whole micro-dollars; see metaobjects/meta-spend-ledger.yaml. */
-const MICRO_USD = 1_000_000;
+import { schema, type Db } from "../db/client";
+import { LimitAppliesToEnum, LimitCountsEnum, LimitPerEnum, type Limit } from "../db/generated/Limit";
 
 /**
  * The worst one LLM attempt is expected to cost: about 4k prompt tokens plus the
@@ -19,57 +16,105 @@ export function councilReserveMicroUsd(wizards: number): number {
   return (wizards + 1) * CALL_RESERVE_MICRO_USD;
 }
 
-export type LimitsEnv = Pick<
-  Env,
-  | "MAX_QUESTIONS_PER_DAY"
-  | "GLOBAL_MAX_PER_DAY"
-  | "IP_MAX_PER_DAY"
-  | "MAX_WIZARDS_PER_COUNCIL"
-  | "DAILY_SPEND_CAP_USD"
-  | "MONTHLY_SPEND_CAP_USD"
-  | "DAILY_SPEND_WARN_USD"
-  | "MONTHLY_SPEND_WARN_USD"
-  | "SOURCE_DAILY_SPEND_CAP_USD"
-  | "BURST_SPEND_CAP_USD"
-  | "TURNSTILE_FAILURES_PER_DAY"
->;
+export interface LimitMessages {
+  global: string;
+  ip: string;
+  visitor: string;
+  spend: string;
+  ipSpend: string;
+  visitorSpend: string;
+  tripped: string;
+  blocked: string;
+}
 
 export interface SpendLimits {
   councilsPerDay: number;
   councilsPerIpPerDay: number;
   councilsPerVisitorPerDay: number;
-  wizardsPerCouncil: number;
   dailyCapMicroUsd: number;
   monthlyCapMicroUsd: number;
-  dailyWarnMicroUsd: number;
-  monthlyWarnMicroUsd: number;
-  /** Per source address and per visitor cookie, each. */
-  sourceDailyCapMicroUsd: number;
+  dailyWarnMicroUsd: number | null;
+  monthlyWarnMicroUsd: number | null;
+  ipDailyCapMicroUsd: number;
+  visitorDailyCapMicroUsd: number;
   /** Whole-site spend in any rolling 60 minutes. */
   burstCapMicroUsd: number;
   turnstileFailuresPerDay: number;
+  messages: LimitMessages;
 }
 
-/** A missing or unreadable var falls back to the shipped limit, never to "no limit". */
-function limit(raw: string | undefined, fallback: number): number {
-  if (raw === undefined || raw.trim() === "") return fallback;
-  const n = Number(raw);
-  return Number.isFinite(n) && n >= 0 ? n : fallback;
+const COUNTS = LimitCountsEnum.enum;
+const APPLIES = LimitAppliesToEnum.enum;
+const PER = LimitPerEnum.enum;
+
+const EXPECTED = {
+  questionsPerDay: { counts: COUNTS.councils, appliesTo: APPLIES.site, per: PER.day },
+  questionsPerAddress: { counts: COUNTS.councils, appliesTo: APPLIES.address, per: PER.day },
+  questionsPerVisitor: { counts: COUNTS.councils, appliesTo: APPLIES.visitor, per: PER.day },
+  moneyPerDay: { counts: COUNTS.spentMicroUsd, appliesTo: APPLIES.site, per: PER.day },
+  moneyPerMonth: { counts: COUNTS.spentMicroUsd, appliesTo: APPLIES.site, per: PER.month },
+  moneyPerAddress: { counts: COUNTS.spentMicroUsd, appliesTo: APPLIES.address, per: PER.day },
+  moneyPerVisitor: { counts: COUNTS.spentMicroUsd, appliesTo: APPLIES.visitor, per: PER.day },
+  moneyPerHour: { counts: COUNTS.spentMicroUsd, appliesTo: APPLIES.site, per: PER.hour },
+  turnstileFailuresPerAddress: { counts: COUNTS.turnstileFailures, appliesTo: APPLIES.address, per: PER.day },
+} as const;
+
+type LimitCode = keyof typeof EXPECTED;
+
+function nonNegInt(n: unknown): n is number {
+  return typeof n === "number" && Number.isInteger(n) && n >= 0;
 }
 
-export function readLimits(env: Partial<LimitsEnv>): SpendLimits {
-  const usd = (raw: string | undefined, fallback: number) => Math.round(limit(raw, fallback) * MICRO_USD);
+/**
+ * Validates the nine Limit rows against what the code enforces. A missing row,
+ * mismatched counts/appliesTo/per, bad max, or empty message returns null so the
+ * caller fails closed. A missing warnAt leaves the limit usable and is reported
+ * as a fault by the spending health check.
+ */
+export function parseLimits(rows: readonly Limit[]): SpendLimits | null {
+  const byCode = new Map(rows.map((r) => [r.code, r]));
+  const checked = {} as Record<LimitCode, Limit>;
+  for (const [code, spec] of Object.entries(EXPECTED) as [LimitCode, (typeof EXPECTED)[LimitCode]][]) {
+    const row = byCode.get(code);
+    if (
+      !row ||
+      row.counts !== spec.counts ||
+      row.appliesTo !== spec.appliesTo ||
+      row.per !== spec.per ||
+      !nonNegInt(row.max) ||
+      typeof row.message !== "string" ||
+      row.message.trim() === ""
+    ) {
+      return null;
+    }
+    checked[code] = row;
+  }
+  const warn = (v: number | null | undefined): number | null => (nonNegInt(v) ? v : null);
   return {
-    councilsPerDay: limit(env.GLOBAL_MAX_PER_DAY, 30),
-    councilsPerIpPerDay: limit(env.IP_MAX_PER_DAY, 5),
-    councilsPerVisitorPerDay: limit(env.MAX_QUESTIONS_PER_DAY, 5),
-    wizardsPerCouncil: limit(env.MAX_WIZARDS_PER_COUNCIL, DEFAULT_MAX_WIZARDS_PER_COUNCIL),
-    dailyCapMicroUsd: usd(env.DAILY_SPEND_CAP_USD, 2),
-    monthlyCapMicroUsd: usd(env.MONTHLY_SPEND_CAP_USD, 20),
-    dailyWarnMicroUsd: usd(env.DAILY_SPEND_WARN_USD, 0.5),
-    monthlyWarnMicroUsd: usd(env.MONTHLY_SPEND_WARN_USD, 10),
-    sourceDailyCapMicroUsd: usd(env.SOURCE_DAILY_SPEND_CAP_USD, 0.6),
-    burstCapMicroUsd: usd(env.BURST_SPEND_CAP_USD, 0.75),
-    turnstileFailuresPerDay: limit(env.TURNSTILE_FAILURES_PER_DAY, 3),
+    councilsPerDay: checked.questionsPerDay.max,
+    councilsPerIpPerDay: checked.questionsPerAddress.max,
+    councilsPerVisitorPerDay: checked.questionsPerVisitor.max,
+    dailyCapMicroUsd: checked.moneyPerDay.max,
+    monthlyCapMicroUsd: checked.moneyPerMonth.max,
+    dailyWarnMicroUsd: warn(checked.moneyPerDay.warnAt),
+    monthlyWarnMicroUsd: warn(checked.moneyPerMonth.warnAt),
+    ipDailyCapMicroUsd: checked.moneyPerAddress.max,
+    visitorDailyCapMicroUsd: checked.moneyPerVisitor.max,
+    burstCapMicroUsd: checked.moneyPerHour.max,
+    turnstileFailuresPerDay: checked.turnstileFailuresPerAddress.max,
+    messages: {
+      global: checked.questionsPerDay.message,
+      ip: checked.questionsPerAddress.message,
+      visitor: checked.questionsPerVisitor.message,
+      spend: checked.moneyPerDay.message,
+      ipSpend: checked.moneyPerAddress.message,
+      visitorSpend: checked.moneyPerVisitor.message,
+      tripped: checked.moneyPerHour.message,
+      blocked: checked.turnstileFailuresPerAddress.message,
+    },
   };
+}
+
+export async function readLimits(db: Db): Promise<SpendLimits | null> {
+  return parseLimits(await db.select().from(schema.limits));
 }

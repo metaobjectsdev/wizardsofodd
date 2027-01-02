@@ -86,11 +86,11 @@ export async function admitCouncil(db: Db, args: AdmitArgs): Promise<Admission |
           ),
           and(
             eq(l.scope, ipScope(args.ipHash)),
-            or(gte(l.councils, limits.councilsPerIpPerDay), sql`${held} >= ${limits.sourceDailyCapMicroUsd}`),
+            or(gte(l.councils, limits.councilsPerIpPerDay), sql`${held} >= ${limits.ipDailyCapMicroUsd}`),
           ),
           and(
             eq(l.scope, visitorScope(args.visitorId)),
-            or(gte(l.councils, limits.councilsPerVisitorPerDay), sql`${held} >= ${limits.sourceDailyCapMicroUsd}`),
+            or(gte(l.councils, limits.councilsPerVisitorPerDay), sql`${held} >= ${limits.visitorDailyCapMicroUsd}`),
           ),
         ),
       ),
@@ -127,13 +127,13 @@ export async function admitCouncil(db: Db, args: AdmitArgs): Promise<Admission |
   const row = (scope: string) => rows.find((r) => r.scope === scope);
   const ip = row(ipScope(args.ipHash));
   const visitor = row(visitorScope(args.visitorId));
-  const atSourceCap = (r: typeof ip) =>
-    (r?.spentMicroUsd ?? 0) + (r?.reservedMicroUsd ?? 0) >= limits.sourceDailyCapMicroUsd;
+  const atCap = (r: typeof ip, cap: number) =>
+    (r?.spentMicroUsd ?? 0) + (r?.reservedMicroUsd ?? 0) >= cap;
   if ((row(SITE_SCOPE)?.councils ?? 0) >= limits.councilsPerDay) return "global";
   if ((ip?.councils ?? 0) >= limits.councilsPerIpPerDay) return "ip";
   if ((visitor?.councils ?? 0) >= limits.councilsPerVisitorPerDay) return "visitor";
-  if (atSourceCap(ip)) return "ip-spend";
-  if (atSourceCap(visitor)) return "visitor-spend";
+  if (atCap(ip, limits.ipDailyCapMicroUsd)) return "ip-spend";
+  if (atCap(visitor, limits.visitorDailyCapMicroUsd)) return "visitor-spend";
   return "spend";
 }
 

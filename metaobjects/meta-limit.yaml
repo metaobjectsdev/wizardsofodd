@@ -1,0 +1,57 @@
+# Fixed-row usage and spend limits. The rows live in rows/Limit.yaml, beside
+# metaobjects/, and `meta migrate --dialect d1` writes both the table and the
+# rows. `meta verify --dialect d1` checks that the database matches the file.
+#
+# Money limits (counts: spentMicroUsd) are integer micro-dollars (1 USD = 1,000,000),
+# matching SpendLedger and Council.costMicroUsd.
+metadata:
+  package: wizardsofodd
+  children:
+    - object.entity:
+        name: Limit
+        description: "How much is allowed in a stretch of time before the Guild refuses."
+        children:
+          - source.rdb:
+              table: usage_limit
+          - field.string:
+              name: code
+              description: "The stable name the code looks this limit up by."
+              maxLength: 40
+              required: true
+          - field.enum:
+              name: counts
+              description: "Which counter on SpendLedger or Council this limit bounds."
+              values: [councils, spentMicroUsd, turnstileFailures]
+              required: true
+          - field.enum:
+              name: appliesTo
+              description: "Whether the limit bounds the whole site, one internet address or one visitor."
+              values: [site, address, visitor]
+              required: true
+          - field.enum:
+              name: per
+              description: "The stretch of time over which the limit is measured: a UTC calendar day or month, or any rolling 60 minutes for hour."
+              values: [hour, day, month]
+              required: true
+          - field.long:
+              name: max
+              description: "The maximum allowed: a whole count, or millionths of a US dollar when counts is spentMicroUsd."
+              required: true
+              children:
+                - validator.numeric:
+                    min: 0
+          - field.long:
+              name: warnAt
+              description: "Optional warning level in the same units as max; used by the spending health check. Empty when the limit has no warning level."
+              required: false
+              children:
+                - validator.numeric:
+                    min: 0
+          - field.string:
+              name: message
+              description: "The refusal message shown to the visitor when this limit stops a request."
+              maxLength: 200
+              required: true
+          - identity.primary:
+              fields: [code]
+              generation: assigned

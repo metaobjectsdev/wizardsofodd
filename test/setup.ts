@@ -1,36 +1,14 @@
-import { env } from "cloudflare:test";
+import { applyD1Migrations, env } from "cloudflare:test";
+import type { D1Migration } from "@cloudflare/vitest-pool-workers";
 import { beforeAll } from "vitest";
 
 // Single source of truth for the test D1 schema: replay the REAL migration
-// files against it. Vite inlines `?raw` imports at build time, so this works in
-// the workerd test pool (which has no filesystem). No more hand-mirrored
-// SCHEMA_SQL to drift from migrations/ — a new migration is picked up
-// automatically. See docs/runbook.md.
-const migrationFiles = import.meta.glob("../migrations/*.sql", {
-  query: "?raw",
-  import: "default",
-  eager: true,
-}) as Record<string, string>;
-
-// Apply in filename order (0001, 0002, 0003, …), splitting each file into
-// individual statements (our migrations use `;`-terminated statements with no
-// embedded semicolons) and stripping `--` comment lines.
-const statements: string[] = Object.keys(migrationFiles)
-  .sort()
-  .flatMap((path) =>
-    migrationFiles[path]
-      // Strip `--` comment lines FIRST, then split — so a `;` inside a comment
-      // can't break a statement boundary.
-      .split("\n")
-      .filter((line) => !line.trim().startsWith("--"))
-      .join("\n")
-      .split(";")
-      .map((stmt) => stmt.trim())
-      .filter((stmt) => stmt.length > 0),
-  );
+// files through @cloudflare/vitest-pool-workers' own readD1Migrations /
+// applyD1Migrations (which uses wrangler's SQL splitter), so embedded semicolons
+// inside string literals (such as refusal messages in usage_limit) are parsed
+// the same way wrangler applies them. See docs/runbook.md.
+const { TEST_MIGRATIONS } = env as unknown as { TEST_MIGRATIONS: D1Migration[] };
 
 beforeAll(async () => {
-  for (const stmt of statements) {
-    await env.DB.prepare(stmt).run();
-  }
+  await applyD1Migrations(env.DB, TEST_MIGRATIONS);
 });

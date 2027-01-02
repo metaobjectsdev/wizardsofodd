@@ -22,7 +22,7 @@ disposable artifact. This app is a working proof: **one spine → many outputs, 
 
 | Metadata (`metaobjects/`, `data/`) | Generator | Generated artifact | Consumed by |
 |---|---|---|---|
-| `object.entity` (Council, CouncilTurn) — `source.rdb`, identity, `field.enum`, `field.object`, `relationship.composition` | `entityFile` (shipped) / `compositionLoaders` (owned) | Drizzle D1 tables + Zod + the `findCouncilWithTurns` aggregate read (`src/db/generated/`) | `src/db/queries.ts`, share routes |
+| `object.entity` (Council, CouncilTurn, SpendLedger, Limit) — `source.rdb`, identity, `field.enum`, `field.object`, `relationship.composition`, fixed rows (`rows/Limit.yaml`) | `entityFile` (shipped) / `compositionLoaders` (owned) / `meta migrate` | Drizzle D1 tables + Zod + `findCouncilWithTurns` (`src/db/generated/`) + D1 migrations and fixed-row sync | `src/db/queries.ts`, `src/spend/`, share routes |
 | field-level `extends: <Source>.<field>` lineage | `lineageMappers` (custom) | typed copies between `WizardOutput` and its descendants, and the public `SharedCouncil` view of a council row (`src/db/generated/*.lineage.ts`) | persistence, share page + JSON, prompt payloads |
 | `object.value` payloads + `template.prompt` | `promptRender` | typed render handles (`src/render/generated/prompts.ts`) | `src/council/prompts.ts` |
 | Mustache text (`data/templates/`) | `mustacheTemplates` (custom) | inlined template map + its `templateProvider` (`.../templates.ts`) | every render call |
@@ -121,7 +121,8 @@ Everything about a wizard is in one data file:
 
 Then run `npm run gen:db`. The gallery, the council and the prompts all pick the new wizard up;
 no prompt, no metadata and no TypeScript changes. A rival that is no wizard stops the build with
-both names. (10 personas ship; 5 run by default, the visitor can seat up to 7.)
+both names. (10 personas ship; 5 run by default, and `CouncilRequest.wizardIds` in
+`metaobjects/meta-council-request.yaml` bounds how many a visitor can seat.)
 
 ## Run it yourself
 
@@ -144,6 +145,7 @@ Portraits/background are AI-generated (local SDXL) and covered by the repo licen
 
 ```
 metaobjects/      the metadata spine (entities, value-objects, prompts, toolcalls, sse-frames, requirements)
+rows/             fixed rows for entities (usage and spend limits in rows/Limit.yaml, checked by meta verify --dialect d1)
 insights/         where the site runs, what it offers and what it calls; no build, test or deploy reads it
 data/             instance data OUTSIDE the metadata: wizard YAML + Mustache prompt text
 codegen/          owned composition-loaders generator (entity, barrel and names run as shipped)
