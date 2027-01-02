@@ -9,7 +9,8 @@ import { blockIp, hashIp, isBlocked, KILL_KEY, TRIP_KEY } from "../src/spend/con
 import { admitCouncil, chargeCouncil, releaseReservation, siteSpend, type Admission } from "../src/spend/ledger";
 import { CALL_RESERVE_MICRO_USD, councilReserveMicroUsd, readLimits, type SpendLimits } from "../src/spend/limits";
 import { CouncilMeter } from "../src/spend/meter";
-import { costMicroUsd } from "../src/spend/pricing";
+import { costMicroUsd, type AnthropicUsage } from "../src/spend/pricing";
+import { anthropicSseToolResponse } from "./helpers/anthropic-sse";
 
 const { councils, spendLedgers } = schema;
 const db = getDb(env);
@@ -46,14 +47,19 @@ const ledger = async (scope: string) =>
   (await db.select().from(spendLedgers).where(eq(spendLedgers.scope, scope)))[0];
 
 /** Counts Anthropic calls and answers each with a valid tool call that used `usage`. */
-function mockAnthropic(usage: unknown = { input_tokens: 1000, output_tokens: 200 }, input?: unknown) {
+function mockAnthropic(usage: AnthropicUsage | null = { input_tokens: 1000, output_tokens: 200 }, input?: unknown) {
   const calls: string[] = [];
   vi.spyOn(globalThis, "fetch").mockImplementation(async (_url, init) => {
-    const name = (JSON.parse(init?.body as string) as { tools: { name: string }[] }).tools[0].name;
+    const req = JSON.parse(init?.body as string) as { stream?: boolean; tools: { name: string }[] };
+    const name = req.tools[0].name;
     calls.push(name);
     const take = { stance: "supports", takeMarkdown: "t", oneLineSummary: "t", confidence: 0.5, keyClaims: [] };
     const verdict = { stance: "yes", confidence: 0.5, takeMarkdown: "v", dissents: [], evidenceQuality: "thin" };
-    const content = [{ type: "tool_use", name, input: input ?? (name === "emit_verdict" ? verdict : take) }];
+    const payload = input ?? (name === "emit_verdict" ? verdict : take);
+    if (req.stream) {
+      return anthropicSseToolResponse(name, payload, { usage });
+    }
+    const content = [{ type: "tool_use", name, input: payload }];
     return Response.json({ content, usage });
   });
   return calls;
@@ -292,6 +298,10 @@ describe("POST /api/council under the spend guard", () => {
         name === "emit_verdict"
           ? { stance: "yes", confidence: 0.5, takeMarkdown: "v", dissents: [], evidenceQuality: "thin" }
           : { stance: "supports", takeMarkdown: "ok", oneLineSummary: "ok", confidence: 0.5, keyClaims: [] };
+      const req = JSON.parse(init?.body as string) as { stream?: boolean };
+      if (req.stream) {
+        return anthropicSseToolResponse(name, payload, { usage: { input_tokens: 1000, output_tokens: 200 } });
+      }
       return Response.json({ content: [{ type: "tool_use", name, input: payload }], usage: { input_tokens: 1000, output_tokens: 200 } });
     });
 

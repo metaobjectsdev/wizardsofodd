@@ -628,4 +628,84 @@ describe("streamStructured + streamEmitWizardTake", () => {
     expect(usages[0]).toMatchObject({ input_tokens: 1100, output_tokens: 1024 });
     expect(usages[1]).toMatchObject({ input_tokens: 1200, output_tokens: 210 });
   });
+
+  it("bounds stalled HTTP error response bodies with remaining deadline in both completeStructured and streamStructured, preserving status and staying unbilled", async () => {
+    for (const mode of ["complete", "stream"] as const) {
+      vi.useFakeTimers();
+      let aborted = false;
+      const usages: Array<AnthropicUsage | null> = [];
+      const fetchImpl = (async (_url: unknown, init?: RequestInit) => {
+        init?.signal?.addEventListener("abort", () => { aborted = true; });
+        const hangingErrorBody = new ReadableStream<Uint8Array>({
+          start(c) {
+            c.enqueue(encoder.encode("overloaded..."));
+            // Never closes error body.
+          },
+        });
+        return new Response(hangingErrorBody, { status: 529, statusText: "Overloaded" });
+      }) as unknown as typeof fetch;
+
+      const run =
+        mode === "complete"
+          ? toolcalls.callEmitVerdict({
+              apiKey: "k",
+              system: "s",
+              messages: [{ role: "user", content: "q" }],
+              fetchImpl,
+              onUsage: async (_m, u) => { usages.push(u); },
+            })
+          : (async () => {
+              for await (const _ev of toolcalls.streamEmitWizardTake({
+                apiKey: "k",
+                system: "s",
+                messages: [{ role: "user", content: "q" }],
+                streamField: WizardOutput.takeMarkdown.name,
+                fetchImpl,
+                onUsage: async (_m, u) => { usages.push(u); },
+              })) {
+                // drain
+              }
+            })();
+
+      let caught: unknown;
+      const handled = run.catch((e) => { caught = e; });
+      await vi.advanceTimersByTimeAsync(ANTHROPIC_CALL_TIMEOUT_MS);
+      await handled;
+
+      expect(caught, `mode=${mode}`).toBeInstanceOf(AnthropicTransportError);
+      expect((caught as AnthropicTransportError).status, `mode=${mode}`).toBe(529);
+      expect(aborted, `mode=${mode}`).toBe(true);
+      // HTTP errors stay unbilled.
+      expect(usages, `mode=${mode}`).toEqual([]);
+      vi.useRealTimers();
+    }
+  });
+
+  it("rejects a non-text/event-stream response in streamStructured as AnthropicTransportError without retrying", async () => {
+    let calls = 0;
+    const usages: Array<AnthropicUsage | null> = [];
+    const fetchImpl: typeof fetch = async () => {
+      calls += 1;
+      return new Response(JSON.stringify({ content: [{ type: "tool_use", name: "emit_wizard_take", input: VALID_TAKE }] }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    };
+
+    await expect(async () => {
+      for await (const _ev of toolcalls.streamEmitWizardTake({
+        apiKey: "k",
+        system: "s",
+        messages: [{ role: "user", content: "q" }],
+        streamField: WizardOutput.takeMarkdown.name,
+        fetchImpl,
+        onUsage: async (_m, u) => { usages.push(u); },
+      })) {
+        // drain
+      }
+    }).rejects.toThrow(AnthropicTransportError);
+
+    expect(calls).toBe(1);
+    expect(usages).toEqual([null]);
+  });
 });

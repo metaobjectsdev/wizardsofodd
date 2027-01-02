@@ -10,7 +10,7 @@
   "docs/generated/site/index.html": "ef25d86e7716a14446b2c584e77baacac1d7c61048a88c2424027e42eb6121bd",
   "src/db/generated/enums.ts": "edc3f3eed795253aa2a1db58254fad93a318ea747bbcfb66c0903823d2ce2431",
   "src/db/generated/index.ts": "3eee8242a663d268d035300af640eaae79ec78e4c660445efdae7e22631d907f",
-  "src/llm/generated/toolcalls.ts": "50db94cec59048c55f02c6204ebc9f7615a15c8d17c57e8848e9277b27fb0168",
+  "src/llm/generated/toolcalls.ts": "a03bb421e8b56d3b0e9702490114e1d5ab941cdb74c1abc21aa5a3c08a9d4452",
   "src/personas/generated/guild.ts": "f55eaca116adf0e136fa421472897b00d4e7293b8159d6d4f14b0e6aa22d9c13",
   "src/personas/generated/wizards.ts": "9c9a70efe25a29d60ebc77061e6c236fca7a5d71fbe673b969476f432c769c13",
   "src/render/generated/prompts.ts": "ed159eecdee8491bea3db2dfae905b50cb2da28706688871ecca6c4ae837573e",

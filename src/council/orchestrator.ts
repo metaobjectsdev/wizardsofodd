@@ -118,9 +118,12 @@ export async function* convene(params: ConveneParams): AsyncGenerator<CouncilEve
       if (take === null) {
         throw new Error("streamEmitWizardTake finished without a validated result");
       }
+      // Honest sources: keep only citations whose URL was actually given in
+      // this wizard's own wizardSources (compared via normalized URL href).
+      const cleanTake = filterHonestCitations(take, wizardSources);
       // Only a validated finished reply is kept in `prior` and emitted as `wizard`.
-      prior.push({ persona: wizard, take });
-      yield { event: COUNCIL_EVENTS.wizard, data: { wizardId: wizard.id, wizardName: name, take } };
+      prior.push({ persona: wizard, take: cleanTake });
+      yield { event: COUNCIL_EVENTS.wizard, data: { wizardId: wizard.id, wizardName: name, take: cleanTake } };
     } catch {
       yield {
         event: COUNCIL_EVENTS.error,
@@ -172,6 +175,44 @@ export async function* convene(params: ConveneParams): AsyncGenerator<CouncilEve
       ) },
     };
   }
+}
+
+function canonicalUrl(raw: string): string | null {
+  try {
+    return new URL(raw).href;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Keep only citations whose URL matches one of the sources actually supplied
+ * to this wizard's own call (compared via `new URL(x).href`). When none
+ * remain, omit the `citations` property altogether.
+ */
+function filterHonestCitations(
+  take: WizardOutput,
+  givenSources: readonly SearchResult[],
+): WizardOutput {
+  if (!take.citations || take.citations.length === 0) {
+    if (take.citations === undefined) return take;
+    const { citations: _removed, ...rest } = take;
+    return rest;
+  }
+  const allowed = new Set<string>();
+  for (const s of givenSources) {
+    const href = canonicalUrl(s.url);
+    if (href !== null) allowed.add(href);
+  }
+  const kept = take.citations.filter((c) => {
+    const href = canonicalUrl(c.url);
+    return href !== null && allowed.has(href);
+  });
+  if (kept.length === 0) {
+    const { citations: _removed, ...rest } = take;
+    return rest;
+  }
+  return { ...take, citations: kept };
 }
 
 /** Synthetic "no verdict" result for a council that could not reach one. */

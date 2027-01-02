@@ -4,6 +4,7 @@ import { eq } from "drizzle-orm";
 import worker, { SSE_KEEPALIVE_MS, type Env } from "../src/index";
 import { getDb, schema } from "../src/db/client";
 import { hashIp } from "../src/spend/controls";
+import { anthropicSseToolResponse } from "./helpers/anthropic-sse";
 
 // vitest-pool-workers 0.16 removed the `fetchMock` export. The canonical
 // replacement (per CF's own fixtures/vitest-pool-workers-examples/request-mocking)
@@ -46,6 +47,9 @@ function mockAnthropic(text: string) {
           dissents: [],
           evidenceQuality: "thin",
         };
+      }
+      if (body?.stream && toolName) {
+        return anthropicSseToolResponse(toolName, payload, { usage: { input_tokens: 1000, output_tokens: 200 } });
       }
       const content = toolName
         ? [{ type: "tool_use", name: toolName, input: payload }]
@@ -91,7 +95,7 @@ describe("POST /api/council", () => {
     expect(res.headers.get("content-type")).toContain("text/event-stream");
 
     const body = await readAll(res);
-    const wizardEvents = body.match(/event: wizard/g) ?? [];
+    const wizardEvents = body.match(/^event: wizard$/gm) ?? [];
     expect(wizardEvents).toHaveLength(5);
     expect(body).toContain("event: verdict");
     expect(body).toContain("event: done");
@@ -319,7 +323,7 @@ describe("POST /api/council persistence (Phase A)", () => {
       verifyNote: "Check facts.",
     };
 
-    const runCouncil = async (streaming: boolean) => {
+    const runCouncil = async (chunkSize: number) => {
       let takeIdx = 0;
       vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
         const url = typeof input === "string" ? input : input instanceof URL ? input.href : (input as Request).url;
@@ -330,27 +334,10 @@ describe("POST /api/council persistence (Phase A)", () => {
         const toolName: string = body.tools[0].name;
         if (toolName === "emit_wizard_take") {
           const payload = takeFor(++takeIdx);
-          if (!streaming) {
-            return new Response(
-              JSON.stringify({ content: [{ type: "tool_use", name: toolName, input: payload }], usage: { input_tokens: 1000, output_tokens: 200 } }),
-              { status: 200, headers: { "content-type": "application/json" } },
-            );
-          }
-          const json = JSON.stringify(payload);
-          const stream = new ReadableStream<Uint8Array>({
-            start(c) {
-              c.enqueue(sse("message_start", { type: "message_start", message: { usage: { input_tokens: 1000, output_tokens: 1 } } }));
-              c.enqueue(sse("content_block_start", { type: "content_block_start", index: 0, content_block: { type: "tool_use", id: "t", name: toolName, input: {} } }));
-              for (let i = 0; i < json.length; i += 5) {
-                c.enqueue(sse("content_block_delta", { type: "content_block_delta", index: 0, delta: { type: "input_json_delta", partial_json: json.slice(i, i + 5) } }));
-              }
-              c.enqueue(sse("content_block_stop", { type: "content_block_stop", index: 0 }));
-              c.enqueue(sse("message_delta", { type: "message_delta", delta: { stop_reason: "tool_use" }, usage: { output_tokens: 200 } }));
-              c.enqueue(sse("message_stop", { type: "message_stop" }));
-              c.close();
-            },
+          return anthropicSseToolResponse(toolName, payload, {
+            usage: { input_tokens: 1000, output_tokens: 200 },
+            chunkSize,
           });
-          return new Response(stream, { status: 200, headers: { "content-type": "text/event-stream" } });
         }
         return new Response(
           JSON.stringify({ content: [{ type: "tool_use", name: toolName, input: verdict }], usage: { input_tokens: 1000, output_tokens: 200 } }),
@@ -369,9 +356,9 @@ describe("POST /api/council persistence (Phase A)", () => {
       return { slug, wire };
     };
 
-    const nonStream = await runCouncil(false);
-    const streamed = await runCouncil(true);
-    expect(streamed.wire).toContain("event: wizard_delta");
+    const singleChunk = await runCouncil(10_000);
+    const multiChunk = await runCouncil(5);
+    expect(multiChunk.wire).toContain("event: wizard_delta");
 
     const db = getDb(env);
     const stripCouncil = (row: typeof schema.councils.$inferSelect) => ({
@@ -389,25 +376,25 @@ describe("POST /api/council persistence (Phase A)", () => {
       createdAt: 0,
     });
 
-    const [c1] = await db.select().from(schema.councils).where(eq(schema.councils.id, nonStream.slug));
-    const [c2] = await db.select().from(schema.councils).where(eq(schema.councils.id, streamed.slug));
+    const [c1] = await db.select().from(schema.councils).where(eq(schema.councils.id, singleChunk.slug));
+    const [c2] = await db.select().from(schema.councils).where(eq(schema.councils.id, multiChunk.slug));
     expect(stripCouncil(c2!)).toEqual(stripCouncil(c1!));
 
-    const t1 = await db.select().from(schema.councilTurns).where(eq(schema.councilTurns.councilId, nonStream.slug));
-    const t2 = await db.select().from(schema.councilTurns).where(eq(schema.councilTurns.councilId, streamed.slug));
+    const t1 = await db.select().from(schema.councilTurns).where(eq(schema.councilTurns.councilId, singleChunk.slug));
+    const t2 = await db.select().from(schema.councilTurns).where(eq(schema.councilTurns.councilId, multiChunk.slug));
     expect(t2.map(stripTurn)).toEqual(t1.map(stripTurn));
 
     // Shared JSON & SSR HTML share pages are byte-identical (modulo the slug + timestamps).
-    const json1 = (await (await SELF.fetch(`https://wizardsofodd.com/c/${nonStream.slug}.json`)).text())
-      .replaceAll(nonStream.slug, "<slug>")
+    const json1 = (await (await SELF.fetch(`https://wizardsofodd.com/c/${singleChunk.slug}.json`)).text())
+      .replaceAll(singleChunk.slug, "<slug>")
       .replace(/"(createdAt|completedAt)":\d+/g, '"$1":0');
-    const json2 = (await (await SELF.fetch(`https://wizardsofodd.com/c/${streamed.slug}.json`)).text())
-      .replaceAll(streamed.slug, "<slug>")
+    const json2 = (await (await SELF.fetch(`https://wizardsofodd.com/c/${multiChunk.slug}.json`)).text())
+      .replaceAll(multiChunk.slug, "<slug>")
       .replace(/"(createdAt|completedAt)":\d+/g, '"$1":0');
     expect(json2).toBe(json1);
 
-    const html1 = (await (await SELF.fetch(`https://wizardsofodd.com/c/${nonStream.slug}`)).text()).replaceAll(nonStream.slug, "<slug>");
-    const html2 = (await (await SELF.fetch(`https://wizardsofodd.com/c/${streamed.slug}`)).text()).replaceAll(streamed.slug, "<slug>");
+    const html1 = (await (await SELF.fetch(`https://wizardsofodd.com/c/${singleChunk.slug}`)).text()).replaceAll(singleChunk.slug, "<slug>");
+    const html2 = (await (await SELF.fetch(`https://wizardsofodd.com/c/${multiChunk.slug}`)).text()).replaceAll(multiChunk.slug, "<slug>");
     expect(html2).toBe(html1);
   });
 
@@ -452,6 +439,9 @@ describe("POST /api/council persistence (Phase A)", () => {
         toolName === "emit_wizard_take"
           ? { stance: "supports", takeMarkdown: "Valid second wizard.", oneLineSummary: "Valid.", confidence: 0.7, keyClaims: ["ok"] }
           : { stance: "yes", confidence: 0.7, takeMarkdown: "Verdict.", dissents: [], evidenceQuality: "thin" };
+      if (body.stream) {
+        return anthropicSseToolResponse(toolName, payload, { usage: { input_tokens: 100, output_tokens: 50 } });
+      }
       return new Response(
         JSON.stringify({ content: [{ type: "tool_use", name: toolName, input: payload }], usage: { input_tokens: 100, output_tokens: 50 } }),
         { status: 200, headers: { "content-type": "application/json" } },
@@ -504,16 +494,10 @@ describe("POST /api/council persistence (Phase A)", () => {
           { status: 200, headers: { "content-type": "application/json" } },
         );
       }
-      return new Response(
-        JSON.stringify({
-          content: [{
-            type: "tool_use",
-            name: toolName,
-            input: { stance: "supports", takeMarkdown: "Fast take.", oneLineSummary: "Fast.", confidence: 0.7, keyClaims: ["a"] },
-          }],
-          usage: { input_tokens: 100, output_tokens: 50 },
-        }),
-        { status: 200, headers: { "content-type": "application/json" } },
+      return anthropicSseToolResponse(
+        toolName,
+        { stance: "supports", takeMarkdown: "Fast take.", oneLineSummary: "Fast.", confidence: 0.7, keyClaims: ["a"] },
+        { usage: { input_tokens: 100, output_tokens: 50 } },
       );
     });
 
@@ -546,5 +530,48 @@ describe("POST /api/council persistence (Phase A)", () => {
     expect(wire).toContain("event: verdict");
     expect(wire).toContain("Worth the wait.");
     expect(wire).toContain("event: done");
+  });
+
+  it("never stores invented citations in D1 when a wizard cites URLs not given to its call", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : (input as Request).url;
+      if (!url.startsWith("https://api.anthropic.com/")) {
+        return Response.json({
+          results: [{ title: "Real Source", url: "https://real.example/doc", content: "grounded" }],
+        });
+      }
+      const body = JSON.parse(String(init?.body ?? "{}"));
+      const toolName: string = body.tools[0].name;
+      if (toolName === "emit_wizard_take") {
+        return anthropicSseToolResponse(toolName, {
+          stance: "supports",
+          takeMarkdown: "Grounded take.",
+          oneLineSummary: "Grounded.",
+          confidence: 0.8,
+          keyClaims: ["a"],
+          citations: [
+            { title: "Real Source", url: "https://real.example/doc", snippet: "grounded" },
+            { title: "Invented", url: "https://fake.invalid/nope", snippet: "hallucinated" },
+          ],
+        });
+      }
+      return Response.json({
+        content: [{ type: "tool_use", name: toolName, input: { stance: "yes", confidence: 0.8, takeMarkdown: "v", dissents: [], evidenceQuality: "strong" } }],
+        usage: { input_tokens: 100, output_tokens: 50 },
+      });
+    });
+
+    const res = await SELF.fetch("https://wizardsofodd.com/api/council", {
+      method: "POST",
+      headers: { "content-type": "application/json", "cf-connecting-ip": freshIp() },
+      body: JSON.stringify({ question: "honest db?", cfTurnstileToken: "test-token", wizardIds: ["lorekeeper"] }),
+    });
+    const wire = await readAll(res);
+    const slug = JSON.parse(wire.match(/event: council\ndata: ({[^\n]+})/)![1]!).id as string;
+    const turns = await getDb(env).select().from(schema.councilTurns).where(eq(schema.councilTurns.councilId, slug));
+    expect(turns).toHaveLength(1);
+    expect(turns[0]!.citations).toEqual([
+      { title: "Real Source", url: "https://real.example/doc", snippet: "grounded" },
+    ]);
   });
 });

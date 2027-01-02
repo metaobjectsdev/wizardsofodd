@@ -338,15 +338,13 @@ export const structuredCompletion = (options: StructuredCompletionOptions = {}):
 export interface StreamToolcallParams<T> extends ToolcallParams {
   streamField: Extract<keyof T, string>;
   chunkTimeoutMs?: number;
-  signal?: AbortSignal;
 }
 
 function pickStreamOptional<T>(
   p: StreamToolcallParams<T>,
-): Pick<StreamToolcallParams<T>, "fetchImpl" | "onUsage" | "chunkTimeoutMs" | "signal"> {
-  const o: Pick<StreamToolcallParams<T>, "fetchImpl" | "onUsage" | "chunkTimeoutMs" | "signal"> = pickOptional(p);
+): Pick<StreamToolcallParams<T>, "fetchImpl" | "onUsage" | "chunkTimeoutMs"> {
+  const o: Pick<StreamToolcallParams<T>, "fetchImpl" | "onUsage" | "chunkTimeoutMs"> = pickOptional(p);
   if (p.chunkTimeoutMs !== undefined) o.chunkTimeoutMs = p.chunkTimeoutMs;
-  if (p.signal !== undefined) o.signal = p.signal;
   return o;
 }
 `

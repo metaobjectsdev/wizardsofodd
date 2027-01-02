@@ -4,13 +4,14 @@ import { GUILD } from "../src/personas/generated/guild";
 import type { WizardOutput } from "../src/db/generated/WizardOutput";
 import type { VerdictOutput } from "../src/db/generated/VerdictOutput";
 import type { SearchResult } from "../src/llm/web-search";
+import { anthropicSseToolResponse } from "./helpers/anthropic-sse";
 
 // ---------- shared canned tool inputs ----------
 
 // `citations` is omitted entirely — WizardOutputInsertSchema treats it as
 // optional (Zod's `.optional()` does not accept `null`). The downstream
 // orchestrator type carries `string[] | null`, so omission is correct here.
-const TAKE_INPUT = {
+const TAKE_INPUT: WizardOutput = {
   stance: "supports",
   takeMarkdown: "a wizardly take",
   oneLineSummary: "a wizardly take",
@@ -71,6 +72,7 @@ function mkFetch(opts: {
     if (decision === "fail") {
       // Malformed response: a 200 with no tool_use block → MalformedToolCallError,
       // the error that earns the one reminder-retry.
+      if (body.stream) return anthropicSseToolResponse(toolName, null, { omitToolUse: true });
       return new Response(JSON.stringify({ content: [] }), {
         status: 200,
         headers: { "content-type": "application/json" },
@@ -80,7 +82,9 @@ function mkFetch(opts: {
       // Count wizards seen so far (one tool call per wizard, in order).
       const wizardIdx = (opts.capture?.filter((c) => c.toolName === "emit_wizard_take").length ?? 1) - 1;
       const take = opts.takeFor?.(wizardIdx) ?? TAKE_INPUT;
-      return toolResponse("emit_wizard_take", take);
+      return body.stream
+        ? anthropicSseToolResponse("emit_wizard_take", take)
+        : toolResponse("emit_wizard_take", take);
     }
     return toolResponse("emit_verdict", VERDICT);
   }) as unknown as typeof fetch;
@@ -177,7 +181,7 @@ describe("convene with search", () => {
           resolveSearch(fakeSources);
           await Promise.resolve();
         }
-        return toolResponse("emit_wizard_take", TAKE_INPUT);
+        return anthropicSseToolResponse("emit_wizard_take", TAKE_INPUT);
       }
       return toolResponse("emit_verdict", VERDICT);
     }) as unknown as typeof fetch;
@@ -220,7 +224,9 @@ describe("convene with search", () => {
       if (toolName === "emit_wizard_take" && seen.length === 1) {
         lorekeeperSawSettled = searchSettled;
       }
-      return toolResponse(toolName, toolName === "emit_wizard_take" ? TAKE_INPUT : VERDICT);
+      return toolName === "emit_wizard_take"
+        ? anthropicSseToolResponse("emit_wizard_take", TAKE_INPUT)
+        : toolResponse(toolName, VERDICT);
     }) as unknown as typeof fetch;
 
     for await (const _ev of convene({ question: "facts?", apiKey: "x", wizards: roster, fetchImpl, search: searchClient })) {
@@ -482,5 +488,83 @@ describe("convene streaming deltas & failed-reply isolation", () => {
     expect(events.some((e) => e.event === "error" && e.data.wizardId === roster[0]!.id)).toBe(true);
     expect(events.some((e) => e.event === "wizard" && e.data.wizardId === roster[1]!.id)).toBe(true);
     expect(events[events.length - 1]!.event).toBe("verdict");
+  });
+});
+
+describe("convene honest sources (citation filtering)", () => {
+  it("strips citations from a wizard that spoke before search settled, keeps Lorekeeper's real sources, and drops invented URLs beside real ones", async () => {
+    const realSources: SearchResult[] = [
+      { title: "Real Doc", url: "https://example.org", content: "grounded snippet" },
+      { title: "Footnote Two", url: "https://example.org/two", content: "second snippet" },
+    ];
+    let resolveSearch!: (res: SearchResult[]) => void;
+    const searchDeferred = new Promise<SearchResult[]>((r) => { resolveSearch = r; });
+
+    const roster = GUILD.filter((w) => ["grumbel", "lorekeeper", "ozzimandias"].includes(w.id));
+    let wizardIdx = 0;
+
+    const fetchImpl: typeof fetch = async (_url, init) => {
+      const body = JSON.parse(String(init?.body ?? "{}"));
+      const toolName: string = body.tools[0].name;
+      if (toolName === "emit_verdict") return toolResponse("emit_verdict", VERDICT);
+
+      const idx = wizardIdx++;
+      if (idx === 0) {
+        // Grumbel speaks BEFORE search settles, yet invents a citation.
+        const take: WizardOutput = {
+          ...TAKE_INPUT,
+          citations: [{ title: "Hallucinated", url: "https://example.org/made-up", snippet: "nope" }],
+        };
+        // Resolve search right as Grumbel finishes so Lorekeeper & Ozzimandias receive realSources.
+        resolveSearch(realSources);
+        await Promise.resolve();
+        return anthropicSseToolResponse("emit_wizard_take", take);
+      }
+      if (idx === 1) {
+        // Lorekeeper cites both real sources (one with trailing slash normalized via new URL().href).
+        const take: WizardOutput = {
+          ...TAKE_INPUT,
+          citations: [
+            { title: "Real Doc", url: "https://example.org/", snippet: "grounded snippet" },
+            { title: "Footnote Two", url: "https://example.org/two", snippet: "second snippet" },
+          ],
+        };
+        return anthropicSseToolResponse("emit_wizard_take", take);
+      }
+      // Ozzimandias cites one real source AND one invented URL beside it.
+      const take: WizardOutput = {
+        ...TAKE_INPUT,
+        citations: [
+          { title: "Invented", url: "https://hallucinated.invalid/page", snippet: "fake" },
+          { title: "Footnote Two", url: "https://example.org/two", snippet: "real" },
+          { title: "Not a URL", url: "not-even-a-url", snippet: "bad" },
+        ],
+      };
+      return anthropicSseToolResponse("emit_wizard_take", take);
+    };
+
+    const wizardFrames: Array<Extract<CouncilEvent, { event: "wizard" }>> = [];
+    for await (const ev of convene({
+      question: "honest sources?",
+      apiKey: "x",
+      wizards: roster,
+      search: () => searchDeferred,
+      fetchImpl,
+    })) {
+      if (ev.event === "wizard") wizardFrames.push(ev);
+    }
+
+    expect(wizardFrames).toHaveLength(3);
+    // 1) Grumbel spoke before search returned -> citations field is omitted completely.
+    expect("citations" in wizardFrames[0]!.data.take).toBe(false);
+    // 2) Lorekeeper kept both real sources (including trailing-slash URL normalization).
+    expect(wizardFrames[1]!.data.take.citations).toEqual([
+      { title: "Real Doc", url: "https://example.org/", snippet: "grounded snippet" },
+      { title: "Footnote Two", url: "https://example.org/two", snippet: "second snippet" },
+    ]);
+    // 3) Ozzimandias kept only the real source; invented & malformed addresses were dropped.
+    expect(wizardFrames[2]!.data.take.citations).toEqual([
+      { title: "Footnote Two", url: "https://example.org/two", snippet: "real" },
+    ]);
   });
 });

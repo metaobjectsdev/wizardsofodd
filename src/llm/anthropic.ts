@@ -91,8 +91,6 @@ export interface StreamStructuredParams<T> extends CompleteStructuredParams<T> {
    * ANTHROPIC_STREAM_IDLE_TIMEOUT_MS (60s).
    */
   chunkTimeoutMs?: number;
-  /** Optional caller abort signal. */
-  signal?: AbortSignal;
 }
 
 function buildRequestBody<T>(params: CompleteStructuredParams<T>, stream: boolean): string {
@@ -132,6 +130,37 @@ function validateJsonToolResponse<T>(
   return parsed.data;
 }
 
+/**
+ * Read an HTTP error response body within the call's remaining deadline so a
+ * stalled 429/5xx body can never hang the request. Returns "" on expiry/error
+ * while keeping HTTP errors unbilled.
+ */
+async function readErrorDetail(
+  res: Response,
+  deadlineAt: number,
+  ac: AbortController,
+): Promise<string> {
+  const remainingMs = deadlineAt - Date.now();
+  if (remainingMs <= 0) {
+    ac.abort();
+    void res.body?.cancel().catch(() => {});
+    return "";
+  }
+  try {
+    return await withTimeout(
+      res.text(),
+      remainingMs,
+      () => {
+        ac.abort();
+        void res.body?.cancel().catch(() => {});
+      },
+      "Anthropic error body timed out",
+    );
+  } catch {
+    return "";
+  }
+}
+
 export async function completeStructured<T>(params: CompleteStructuredParams<T>): Promise<T> {
   const doFetch = params.fetchImpl ?? fetch;
   const totalTimeoutMs = params.timeoutMs ?? ANTHROPIC_CALL_TIMEOUT_MS;
@@ -160,7 +189,7 @@ export async function completeStructured<T>(params: CompleteStructuredParams<T>)
 
   // An HTTP error is not billed.
   if (!res.ok) {
-    const detail = await res.text().catch(() => "");
+    const detail = await readErrorDetail(res, deadlineAt, ac);
     throw new AnthropicTransportError(`Anthropic API error ${res.status} ${res.statusText}: ${detail.slice(0, 200)}`, res.status);
   }
 
@@ -274,13 +303,12 @@ function withTimeout<R>(
 export async function* streamStructured<T>(
   params: StreamStructuredParams<T>,
 ): AsyncGenerator<StreamStructuredEvent<T>> {
-  if (params.signal?.aborted) {
-    throw new AnthropicTransportError("Anthropic request aborted before sending", 499);
-  }
   const doFetch = params.fetchImpl ?? fetch;
   const idleTimeoutMs = params.chunkTimeoutMs ?? ANTHROPIC_STREAM_IDLE_TIMEOUT_MS;
   const totalTimeoutMs = params.timeoutMs ?? ANTHROPIC_CALL_TIMEOUT_MS;
   const deadlineAt = Date.now() + totalTimeoutMs;
+  const ac = new AbortController();
+
   const nextWaitWindow = (): { ms: number; message: string } => {
     const remainingTotalMs = deadlineAt - Date.now();
     if (remainingTotalMs <= 0) {
@@ -292,10 +320,6 @@ export async function* streamStructured<T>(
     }
     return { ms: idleTimeoutMs, message: `Anthropic stream stalled for ${idleTimeoutMs}ms` };
   };
-
-  const ac = new AbortController();
-  const onExternalAbort = () => ac.abort();
-  params.signal?.addEventListener("abort", onExternalAbort, { once: true });
 
   let usageReported = false;
   const reportUsage = async (usage: AnthropicUsage | null): Promise<void> => {
@@ -323,7 +347,6 @@ export async function* streamStructured<T>(
       initialWait.message,
     );
   } catch (err) {
-    params.signal?.removeEventListener("abort", onExternalAbort);
     await reportUsage(null);
     if (err instanceof AnthropicTransportError) throw err;
     throw new AnthropicTransportError(
@@ -334,48 +357,20 @@ export async function* streamStructured<T>(
 
   // An HTTP error is not billed.
   if (!res.ok) {
-    params.signal?.removeEventListener("abort", onExternalAbort);
-    const detail = await res.text().catch(() => "");
+    const detail = await readErrorDetail(res, deadlineAt, ac);
     throw new AnthropicTransportError(`Anthropic API error ${res.status} ${res.statusText}: ${detail.slice(0, 200)}`, res.status);
   }
 
-  // Non-streaming JSON responses (such as existing unit-test stubs) still go
-  // through the exact same usage reporting and Zod schema validation.
   const contentType = (res.headers.get("content-type") ?? "").toLowerCase();
-  if (!contentType.includes("text/event-stream")) {
-    params.signal?.removeEventListener("abort", onExternalAbort);
-    let data: { content?: Array<{ type: string; name?: string; input?: unknown }>; usage?: AnthropicUsage };
-    try {
-      const bodyWait = nextWaitWindow();
-      data = (await withTimeout(
-        res.json(),
-        bodyWait.ms,
-        () => {
-          ac.abort();
-          void res.body?.cancel().catch(() => {});
-        },
-        bodyWait.message,
-      )) as {
-        content?: Array<{ type: string; name?: string; input?: unknown }>;
-        usage?: AnthropicUsage;
-      };
-    } catch (err) {
-      await reportUsage(null);
-      if (err instanceof AnthropicTransportError) throw err;
-      throw new AnthropicTransportError(
-        `Anthropic JSON parse failed: ${err instanceof Error ? err.message.slice(0, 200) : String(err)}`,
-        502,
-      );
-    }
-    await reportUsage(data.usage ?? null);
-    yield { type: "result", value: validateJsonToolResponse(data, params, "streamStructured") };
-    return;
-  }
-
-  if (!res.body) {
-    params.signal?.removeEventListener("abort", onExternalAbort);
+  if (!contentType.includes("text/event-stream") || !res.body) {
+    void res.body?.cancel().catch(() => {});
     await reportUsage(null);
-    throw new AnthropicTransportError("Anthropic stream response had no body", 502);
+    throw new AnthropicTransportError(
+      !res.body
+        ? "Anthropic stream response had no body"
+        : `Anthropic stream response had unexpected content-type "${contentType}"`,
+      502,
+    );
   }
 
   const reader = res.body.getReader();
@@ -512,7 +507,6 @@ export async function* streamStructured<T>(
     }
     yield { type: "result", value: parsed.data };
   } finally {
-    params.signal?.removeEventListener("abort", onExternalAbort);
     if (!readerDone) {
       await reader.cancel().catch(() => {});
     }
