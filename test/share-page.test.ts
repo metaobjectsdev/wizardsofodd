@@ -80,7 +80,7 @@ describe("renderShareHtml", () => {
     expect(html).toMatch(/<strong>Yes\.?<\/strong>/);
   });
 
-  it("emits a fallback page for partial/pending/error councils", () => {
+  it("emits a fallback page for partial/pending councils still in session", () => {
     const partial = fakeCouncil();
     const partialPatched = {
       ...partial,
@@ -89,6 +89,61 @@ describe("renderShareHtml", () => {
     const html = renderShareHtml(partialPatched);
     expect(html).toContain("still in session");
     expect(html).not.toContain('property="og:image"');
+  });
+
+  it("renders SharePage with question, kept turns, interruption notice, and ask-again link for an error council with turns", () => {
+    const base = fakeCouncil();
+    const interrupted = {
+      ...base,
+      council: { ...base.council, status: "error", verdictStance: null, verdictMarkdown: null },
+    } as unknown as CouncilWithTurns;
+    const html = renderShareHtml(interrupted);
+    expect(html).toContain("<title>The Wizards of Odd weigh in on: What now?</title>");
+    expect(html).toContain('property="og:title" content="The Wizards of Odd weigh in on: What now?"');
+    expect(html).toMatch(/property="og:description" content="[^"]*cut short[^"]*"/i);
+    expect(html).not.toContain('property="og:image"');
+    expect(html).not.toContain("Verdict of the Guild");
+
+    const qIdx = html.indexOf("What now?");
+    const takeIdx = html.indexOf("Ship it.");
+    const noticeIdx = html.indexOf("The tower went dark during this council. The takes above are what made it through.");
+    const askIdx = html.indexOf('class="ask-again"');
+    expect(qIdx).toBeGreaterThan(-1);
+    expect(takeIdx).toBeGreaterThan(qIdx);
+    expect(noticeIdx).toBeGreaterThan(takeIdx);
+    expect(askIdx).toBeGreaterThan(noticeIdx);
+  });
+
+  it("renders a plain interruption page without mentioning takes above when an error council has no turns", () => {
+    const base = fakeCouncil();
+    const emptyError = {
+      ...base,
+      council: { ...base.council, status: "error", verdictStance: null, verdictMarkdown: null },
+      turns: [],
+    } as unknown as CouncilWithTurns;
+    const html = renderShareHtml(emptyError);
+    expect(html).toContain("The tower went dark during this council");
+    expect(html).not.toMatch(/takes above/i);
+    expect(html).not.toContain("still in session");
+    expect(html).not.toContain('property="og:image"');
+  });
+
+  it("escapes HTML in the question on an interrupted council with kept turns", () => {
+    const base = fakeCouncil();
+    const xss = {
+      ...base,
+      council: {
+        ...base.council,
+        status: "error",
+        question: `Try <img onerror=alert(1) src=x> now`,
+        verdictStance: null,
+        verdictMarkdown: null,
+      },
+    } as unknown as CouncilWithTurns;
+    const html = renderShareHtml(xss);
+    expect(html).not.toContain("<img onerror");
+    expect(html).toContain("&lt;img onerror=alert(1) src=x&gt;");
+    expect(html).toContain("Ship it.");
   });
 
   it("shows how each wizard leaned and a way to ask a question of your own", () => {

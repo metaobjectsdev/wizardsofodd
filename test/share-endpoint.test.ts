@@ -50,6 +50,41 @@ describe("GET /c/:slug — share HTML", () => {
     expect(body).not.toContain('property="og:image"');
   });
 
+  it("renders kept answers and an interruption notice for an interrupted council with turns", async () => {
+    const db = getDb(env);
+    await db.insert(schema.councils).values({
+      id: "eKeepAAA", visitorId: "v", question: "Will <img onerror=alert(1) src=x> survive?", status: "error",
+      createdAt: 1, completedAt: 2,
+    });
+    await db.insert(schema.councilTurns).values({
+      councilId: "eKeepAAA", ordinal: 1, round: 0,
+      wizardId: "grumbel", wizardName: "Grumbel the Overcaffeinated", kind: "wizard",
+      stance: "supports", takeMarkdown: "Kept turn text.", oneLineSummary: "Kept.",
+      confidence: 0.7, keyClaims: ["First claim"], citations: null,
+    });
+    const res = await SELF.fetch("https://wizardsofodd.com/c/eKeepAAA");
+    expect(res.status).toBe(200);
+    const html = await res.text();
+    expect(html).toContain("Kept turn text.");
+    expect(html).toContain("The tower went dark during this council. The takes above are what made it through.");
+    expect(html).not.toContain("<img onerror");
+    expect(html).toContain("&lt;img onerror=alert(1) src=x&gt;");
+    expect(html).not.toContain("Verdict of the Guild");
+  });
+
+  it("renders a plain interruption page without mentioning takes above when an error council has no turns", async () => {
+    const db = getDb(env);
+    await db.insert(schema.councils).values({
+      id: "eNoneAAA", visitorId: "v", question: "Nothing kept?", status: "error",
+      createdAt: 1, completedAt: 2,
+    });
+    const res = await SELF.fetch("https://wizardsofodd.com/c/eNoneAAA");
+    expect(res.status).toBe(200);
+    const html = await res.text();
+    expect(html).toContain("The tower went dark during this council");
+    expect(html).not.toMatch(/takes above/i);
+  });
+
   it("rejects malformed slugs with 404", async () => {
     // The slug shape is fixed by the Phase A generator: 8 chars from a safe
     // alphabet. The handler validates shape before hitting D1.

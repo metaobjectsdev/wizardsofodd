@@ -10,7 +10,7 @@
             {
               "operation.query": {
                 "name": "getResultPage",
-                "@description": "GET /c/:slug: the shared result as a web page.",
+                "@description": "GET /c/:slug: the shared result as a web page — full question, answers and verdict for a complete council, or question, kept answers and an interruption notice when cut short with turns.",
                 "@public": true
               }
             },

@@ -6,16 +6,30 @@ import { CouncilStatusEnum } from "../db/generated/Council";
 import { escapeHtml } from "./markdown-lite";
 
 const SITE_ORIGIN = "https://wizardsofodd.com";
+const INTERRUPTED_WITH_TURNS_MSG =
+  "The tower went dark during this council. The takes above are what made it through.";
+const INTERRUPTED_WITHOUT_TURNS_MSG =
+  "The tower went dark during this council before any wizard could answer.";
+const INTERRUPTED_OG_DESCRIPTION =
+  "This council was cut short before a verdict was reached; read the answers that made it through.";
 
 export function renderShareHtml(data: CouncilWithTurns): string {
-  const { council } = data;
+  const { council, turns } = data;
   const isComplete = council.status === CouncilStatusEnum.enum.complete && council.verdictMarkdown !== null;
-  if (!isComplete) {
+  const isInterruptedWithTurns = council.status === CouncilStatusEnum.enum.error && turns.length > 0;
+  if (!isComplete && !isInterruptedWithTurns) {
     return renderFallback(data);
   }
-  const inner = renderToString(createElement(SharePage, { data }));
+  const inner = renderToString(
+    createElement(SharePage, isInterruptedWithTurns ? { data, notice: INTERRUPTED_WITH_TURNS_MSG } : { data }),
+  );
   const titleQuestion = council.question.length > 80 ? council.question.slice(0, 80) + "…" : council.question;
-  const description = (council.verdictMarkdown ?? "").replace(/[*#`]/g, "").slice(0, 160);
+  const description = isComplete
+    ? (council.verdictMarkdown ?? "").replace(/[*#`]/g, "").slice(0, 160)
+    : INTERRUPTED_OG_DESCRIPTION;
+  const ogImage = isComplete
+    ? `\n    <meta property="og:image" content="${SITE_ORIGIN}/portraits/verdict-seal.webp" />`
+    : "";
   return `<!doctype html>
 <html lang="en">
   <head>
@@ -26,8 +40,7 @@ export function renderShareHtml(data: CouncilWithTurns): string {
     <link rel="stylesheet" href="/styles.css" />
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
     <meta property="og:title" content="${escapeHtml("The Wizards of Odd weigh in on: " + titleQuestion)}" />
-    <meta property="og:description" content="${escapeHtml(description)}" />
-    <meta property="og:image" content="${SITE_ORIGIN}/portraits/verdict-seal.webp" />
+    <meta property="og:description" content="${escapeHtml(description)}" />${ogImage}
     <meta property="og:type" content="article" />
   </head>
   <body>
@@ -39,14 +52,18 @@ export function renderShareHtml(data: CouncilWithTurns): string {
 
 function renderFallback(data: CouncilWithTurns): string {
   const { council } = data;
-  const msg = council.status === CouncilStatusEnum.enum.error
-    ? "The tower went dark during this council. The takes above are what made it through."
+  const isError = council.status === CouncilStatusEnum.enum.error;
+  const title = isError
+    ? "The Wizards of Odd — council interrupted"
+    : "The Wizards of Odd — council in session";
+  const msg = isError
+    ? INTERRUPTED_WITHOUT_TURNS_MSG
     : "This council is still in session — try again in a moment.";
   return `<!doctype html>
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <title>The Wizards of Odd — council in session</title>
+    <title>${escapeHtml(title)}</title>
     <meta name="robots" content="noindex" />
     <link rel="stylesheet" href="/styles.css" />
   </head>

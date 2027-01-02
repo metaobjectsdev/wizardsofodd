@@ -11,9 +11,10 @@ import { CouncilStatusEnum } from "../db/generated/Council";
 
 interface Props {
   data: CouncilWithTurns;
+  notice?: string;
 }
 
-export function SharePage({ data }: Props) {
+export function SharePage({ data, notice }: Props) {
   const { council, turns } = data;
   const nameOf = (id: string) => WIZARDS.find((w) => w.id === id)?.name ?? id;
 
@@ -45,6 +46,13 @@ export function SharePage({ data }: Props) {
           <WizardCard key={i} turn={turn} />
         ))}
         {verdict ? <VerdictCard verdict={verdict} nameOf={nameOf} turns={records} /> : null}
+        {notice ? (
+          <article className="card card-stream-error">
+            <div className="body">
+              <p>{notice}</p>
+            </div>
+          </article>
+        ) : null}
       </section>
       <p className="ask-again"><a href="/">Ask the Guild a question of your own</a></p>
     </main>

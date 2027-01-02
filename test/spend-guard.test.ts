@@ -847,11 +847,16 @@ describe("POST /api/council under the spend guard", () => {
         turns: Array<{ takeMarkdown: string }>;
       };
       expect(shareJson.council.status, `mode=${mode}`).toBe("error");
+      const shareHtml = await (await SELF.fetch(`https://wizardsofodd.com/c/${slug}`)).text();
       if (mode === "hang-wizard-1") {
         expect(shareJson.turns, `mode=${mode}`).toHaveLength(0);
+        expect(shareHtml, `mode=${mode}`).toContain("The tower went dark during this council");
+        expect(shareHtml, `mode=${mode}`).not.toMatch(/takes above/i);
       } else {
         expect(shareJson.turns, `mode=${mode}`).toHaveLength(1);
         expect(shareJson.turns[0]!.takeMarkdown, `mode=${mode}`).toBe("Kept wizard 1 answer.");
+        expect(shareHtml, `mode=${mode}`).toContain("Kept wizard 1 answer.");
+        expect(shareHtml, `mode=${mode}`).toContain("The takes above are what made it through.");
       }
 
       vi.restoreAllMocks();
