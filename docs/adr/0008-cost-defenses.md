@@ -157,7 +157,7 @@ and documentation. Each limit is now declared once:
   migrated by `meta migrate --dialect d1`, and drift-checked against D1 by
   `meta verify --dialect d1`. Each row carries its `max`, optional `warnAt`, and refusal
   `message`. `readLimits` checks `counts`, `appliesTo`, and `per` against what the code
-  enforces and treats any mismatch or missing row as closed (`killed`). Missing `warnAt`
+  enforces; on any mismatch or missing row, new questions get the closed-Guild message. Missing `warnAt`
   leaves the site open and makes `/api/health/spend` report `fault` (503).
 - The maximum number of wizards per question is declared once as `validator.array` on
   `CouncilRequest.wizardIds` (`metaobjects/meta-council-request.yaml`) and read by both
