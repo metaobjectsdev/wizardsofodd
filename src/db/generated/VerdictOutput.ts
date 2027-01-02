@@ -39,6 +39,7 @@ export const VerdictOutputInsertSchema = z.object({
  */
 export const VerdictOutput = {
   $entity: "VerdictOutput",
+  $fullName: "wizardsofodd::VerdictOutput",
   stance: {
     name: "stance",
     label: "Stance",

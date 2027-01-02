@@ -251,15 +251,17 @@ replaces it (the `metaobjects-audit` skill has the detail behind each row).
   switch onto the operation's error codes, and the base URL and bearer token read from
   hand-named variables. The generated client takes them from the operation model the routes are
   mounted from, and its variables from the names contract (`<API>_ADDRESS`, `<API>_CREDENTIAL`).
-- *Layers: model, api, service.* **Rule names and contract types** — hunt state, transition, permission and error-code names
-  typed as string literals beside the generated constants, and hand-written input/output types
-  for a declared operation.
+- *Layers: model, api, service.* **Rule names** — hunt state, transition, permission and error-code names typed as string
+  literals beside the generated constants.
+- *Layers: model, api, service.* **Contract types** — hunt hand-written input/output types for a declared operation.
 - *Layers: model, api, persistence.* **`object.report`** (`dimension.attribute`, `dimension.time`, `measure.aggregate`,
   `measure.ratio`, `measure.derived`, `segment.filter`) — hunt a hand-written `GROUP BY` query
   or view with its own endpoint, a totals table assembled in application code, and a filter
   restated in several dashboards. A report with a read-only `source.rdb @kind: view` is
   lowered to a SQL view by `meta migrate` and served as one read-only list route (rows past a
   10,000 cap answer `report_too_large`); the web client gets a list hook, never a grid or form.
+  Rust serves it from `service-routes`, paged like an entity list; the shared API tests do not
+  cover that route yet.
 - *Layers: api, persistence.* **Report export** — hunt a hand-written CSV or spreadsheet writer over a report's rows that
   `?format=csv|json|xml` on the generated route replaces.
 - *Layers: api, capability, persistence.* **Cube export** — hunt hand-maintained Cube (or other semantic-layer) cube files that restate
@@ -314,6 +316,11 @@ replaces it (the `metaobjects-audit` skill has the detail behind each row).
   hunt manually assembled client route tables, navigation menus, and raw path strings linking
   between screens when the model declares its places and frame; `screens-routes` emits typed
   places, menus, `canOpen`, model-typed `useOpen`, and routes from the screen map.
+- *Layers: client.* **List pages, record pages and their addresses** — hunt hand-written pages around a generated
+  list or record: page headers, side drawers, related-list tabs, "1–50 of 65" pagers, hash or
+  path routers, and code that turns a list's query string into an API's own parameters.
+  `screens-pages` (`webScreens()`) emits the pages and their route table; `routeFetcher()` hands
+  an API with its own routes the request in parts.
 - *Layers: api, service.* **Authorization typed into a handler (`handwritten-authorization-check`)** — hunt
   permission or role checks (`if (user.role !== …)`, `requirePermission(…)`) written inside a
   route or controller, and hand-coded API handlers added for owner-scoped or permissioned
@@ -366,8 +373,9 @@ replaces it (the `metaobjects-audit` skill has the detail behind each row).
   pass-through bag, a third-party/LLM raw response, or an array of scalars (`isArray`).
 - *Layers: every change.* **A metadata-derived value spelled a second time (drift signature 11 — one rule, not two halves).**
   A literal in non-generated code or config that must EQUAL a value the metadata declares or a
-  generator derives is a second spelling. The constants to reference: `<Entity>Names` (physical
-  table / schema / column / index names, from the `names` generator); on TypeScript also the entity module's
+  generator derives is a second spelling. The constants to reference: `<Entity>Names` (an
+  object's short and full name, and its physical table / schema / column / index names, from the
+  `names` generator); on TypeScript also the entity module's
   `$entity` / `$table` / `$path` and per-field `name` / `label` / `view` / `htmlType` / `rules` /
   `options`, with the browser-safe `<Entity>.meta.ts` twin, whose docblock says to use them INSTEAD
   of magic strings. A port with a generated ORM answers the physical-name surface with a typed
@@ -397,7 +405,9 @@ replaces it (the `metaobjects-audit` skill has the detail behind each row).
   **Flag hand-rolled filter parsing** in a port that generates routes.
 - *Layers: every change.* **The richer list surface** (ADR-0068: free-text `?search=`, explicit `filter[or][N]` /
   `filter[and][N]` combinators and their nesting-depth cap, leading-wildcard gating) — hunt
-  hand-written search and OR-filter handling beside a generated list route.
+  hand-written search and OR-filter handling beside a generated list route. Java binds
+  `ListQuery` for a consumer-implemented repository; Python's router parses the parameters
+  and its default repository raises `UnsupportedListQuery` until implemented.
 
 ## 5. Never flag these
 

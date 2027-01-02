@@ -21,6 +21,7 @@ export const VerdictFramePayloadInsertSchema = z.object({
  */
 export const VerdictFramePayload = {
   $entity: "VerdictFramePayload",
+  $fullName: "wizardsofodd::VerdictFramePayload",
   verdict: {
     name: "verdict",
     label: "Verdict",

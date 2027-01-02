@@ -57,6 +57,7 @@ export const SharedCouncilInsertSchema = z.object({
  */
 export const SharedCouncil = {
   $entity: "SharedCouncil",
+  $fullName: "wizardsofodd::SharedCouncil",
   id: {
     name: "id",
     label: "Id",

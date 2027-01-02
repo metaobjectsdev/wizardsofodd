@@ -42,6 +42,7 @@ export const SharedTurnInsertSchema = z.object({
  */
 export const SharedTurn = {
   $entity: "SharedTurn",
+  $fullName: "wizardsofodd::SharedTurn",
   wizardId: {
     name: "wizardId",
     label: "Wizard Id",

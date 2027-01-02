@@ -94,6 +94,7 @@ import { tanstackQuery, tanstackGrid } from "@metaobjectsdev/codegen-ts-tanstack
 export default defineConfig({
   outDir: "src/generated",
   dialect: "postgres",                 // "postgres" | "sqlite" | "mysql" (D1 is "sqlite" here; mysql: migrate does not own it)
+  outputLayout: "package",             // "package" (meta init default) | "flat"
   // orm: "prisma",                    // keep Prisma: contract-only targets + prismaSchemaFile(); see `typescript-prisma.md`
   extStyle: "js",                      // "js" (default) for Node ESM / plain tsc; "none" for a bundler-resolution toolchain — see `owning-generators.md` "Your framework isn't the default"
   apiPrefix: "/api",                   // where the generated routes mount; the web client sets `baseUrl` on its fetcher provider
@@ -115,6 +116,8 @@ with no meaning to the other language ports, so they carry no cross-port
 conformance cost. `collectionNameOverrides` wins over `pluralizeCollections` and is
 applied consistently to the table declaration, every FK reference, the `relations()`
 block, and the inferred types.
+
+`dbImport` is relative to `outDir`, not to each generated file: with `outDir: "src/generated"` and `src/db.ts`, write `"../db"`.
 
 A second file, `.metaobjects/config.json`, holds static project state parseable by
 non-TS tooling; `meta init` scaffolds both plus the `metaobjects/` source dir.
@@ -193,6 +196,8 @@ The table below is a per-emission reference, NOT the selection surface. Select w
 `meta gen --list --format json --probe`, which is generated from the live registry and
 reports a file count for your own model; a table in a document cannot do either.
 
+If create, read, update and delete with the model's own checks are enough, use `routes` or `routes-hono`. Declare an operation when an action has its own permission or rule.
+
 | Generator | Emits per entity |
 |---|---|
 | `entityFile()` | `<Entity>.ts` — Drizzle table + FK `.references()` + `relations()` + inferred types + Zod insert/update schemas + `<Entity>FilterAllowlist` / `<Entity>SortAllowlist`. A TPH `@discriminator` base folds every subtype's columns into ONE Drizzle table (subtype-only columns nullable, no default — single-table inheritance) and emits a discriminated-union type + per-subtype Zod schemas + a `parse<Base>` dispatcher; subtype entities emit no table of their own. |
@@ -205,7 +210,7 @@ reports a file count for your own model; a table in a document cannot do either.
 | `promptRender()` | `render<Name>()` per `template.prompt`, and `<Name>Settings` (`model`, `maxTokens`) when it declares `@model` or `@maxTokens` |
 | `outputParser()` | `<Name>.response.ts` (`parse*` / `safeParse*`) per **responding `template.prompt`** — one carrying `@responseRef` (ADR-0052: this tier is INBOUND; `template.output` is outbound only and emits nothing here). Siblings: `outputPrompt()` → `<Name>.responseFormat.ts` (the output-format fragment, presentation via `@promptStyle`), `extractor()` → `<Name>.extractor.ts` (the tolerant `extract` mapper). |
 | `callableFile()` | `<Entity>.callable.ts` — a `call<Entity>` wrapper for a `source.rdb` `@kind: storedProc`/`tableFunction` (args from the `@parameterRef` value object, in declaration order) |
-| `namesFile()` | `<Entity>.names.ts` — `export const <Entity>Names`, mirroring the object's metadata tree. Every node carries its own `type`/`subType`/`name`; `name` is the OBJECT's name, and a physical name sits under the key naming what it is: `sources.<role>.{table,view,materializedView,proc,function}` (`<role>` is `primary` or `replica`, so a write-through entity's read view has a slot), plus `sources.<role>.{kind,schema}`, `fields.<field>.{name,column}` (a derived `origin.*` field of an entity read from its table has no `fields` entry, since it is no column of that table; a projection's or write-through entity's derived field is a column of its view and keeps one), and `identities.<name>` / `indexes.<name>` carrying `.index` (the database index name) for `identity.secondary` and `index.lookup`. No `readOnly` — it was derived from `kind`, never declared. Emitted for every object with a declared or inherited primary source, PLUS a fragment for any abstract base such an object extends (columns only, `sources: {}` — it has no table and must never acquire one). An artifact whose object extends another spreads the parent's collections rather than restating them, and a TPH subtype spreads `...AuthNames.sources` too, since it shares its base's table. With this generator in the run, **no generated TypeScript spells a physical name at all** — table, view, proc, column, schema and index name all travel as references; drop it from the suite and they fall back to literals. |
+| `namesFile()` | `<Entity>.names.ts` — `export const <Entity>Names`, mirroring the object's metadata tree. Every node carries its own `type`/`subType`/`name`; `name` is the OBJECT's name, and a physical name sits under the key naming what it is: `sources.<role>.{table,view,materializedView,proc,function}` (`<role>` is `primary` or `replica`, so a write-through entity's read view has a slot), plus `sources.<role>.{kind,schema}`, `fields.<field>.{name,column}` (a derived `origin.*` field of an entity read from its table has no `fields` entry, since it is no column of that table; a projection's or write-through entity's derived field is a column of its view and keeps one), and `identities.<name>` / `indexes.<name>` carrying `.index` (the database index name) for `identity.secondary` and `index.lookup`. No `readOnly` — it was derived from `kind`, never declared. `fullName` beside it is the package and name (`"acme::Author"`), unique in the whole model: what timers, logs and loader lookups take. Emitted for every object: one with no source (a value object, a report with no view) gets its names and field names only, and an abstract object gets one only when it has its own table or a stored object extends it, in the second case as a fragment (columns only, `sources: {}` — it has no table and must never acquire one). An artifact whose object extends another spreads the parent's collections rather than restating them, and a TPH subtype spreads `...AuthNames.sources` too, since it shares its base's table. With this generator in the run, **no generated TypeScript spells a physical name at all** — table, view, proc, column, schema and index name all travel as references; drop it from the suite and they fall back to literals. |
 
 **Projections (read-only views).** For an `object.projection` (a read-only `source.rdb`
 `@kind: view` child), `entityFile()` emits a `pgView(...)` + read-only Zod + a read-only
@@ -238,7 +243,7 @@ report; the grid generators gate on `servesClientTier`, which is false, so there
 grid hook or form. An ejected hook generator keeps the gate it was copied with and writes no
 report hook until you resync it (`meta eject`). On SQLite a decimal field of a report (an
 `avg`, a ratio) is sent as a string, as on Postgres: the route passes `decimalColumns` to the
-mount. A report with no view source, or an abstract one, generates nothing. The route and
+mount. A report with no view source generates only its names, an abstract one nothing. The route and
 contract: `references/reporting.md` in the `metaobjects-authoring` skill.
 
 **Contract emitters (`jsonSchemaFile()`, `openApiFile()`), since 1.3.0.** Reference helpers that

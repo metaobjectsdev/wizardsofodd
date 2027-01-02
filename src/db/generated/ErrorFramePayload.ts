@@ -24,6 +24,7 @@ export const ErrorFramePayloadInsertSchema = z.object({
  */
 export const ErrorFramePayload = {
   $entity: "ErrorFramePayload",
+  $fullName: "wizardsofodd::ErrorFramePayload",
   wizardId: {
     name: "wizardId",
     label: "Wizard Id",

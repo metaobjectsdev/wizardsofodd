@@ -20,6 +20,7 @@ export const DoneFramePayloadInsertSchema = z.object({
  */
 export const DoneFramePayload = {
   $entity: "DoneFramePayload",
+  $fullName: "wizardsofodd::DoneFramePayload",
   ok: {
     name: "ok",
     label: "Ok",

@@ -24,6 +24,7 @@ export const SourceLensInsertSchema = z.object({
  */
 export const SourceLens = {
   $entity: "SourceLens",
+  $fullName: "wizardsofodd::SourceLens",
   title: {
     name: "title",
     label: "Title",

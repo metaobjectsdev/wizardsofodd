@@ -104,6 +104,7 @@ export type LimitPatch = z.input<typeof LimitUpdateSchema>;
  */
 export const Limit = {
   $entity: "Limit",
+  $fullName: LimitNames.fullName,
   $table: LimitNames.sources.primary.table,
   $path: "/limits",
   code: {

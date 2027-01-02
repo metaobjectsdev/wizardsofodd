@@ -23,6 +23,7 @@ export const VerdictUserPayloadInsertSchema = z.object({
  */
 export const VerdictUserPayload = {
   $entity: "VerdictUserPayload",
+  $fullName: "wizardsofodd::VerdictUserPayload",
   question: {
     name: "question",
     label: "Question",
