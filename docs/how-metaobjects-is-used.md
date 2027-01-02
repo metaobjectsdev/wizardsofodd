@@ -175,7 +175,7 @@ Total custom codegen + provider code: **1,284 lines** across 7 files.
   generating only the per-toolcall spec table would cut most of the custom generator code without
   losing drift coverage.
 - **`compositionLoaders` (165 lines) carries a high ratio for one read.** It emits a single
-  27-line file (`Council.queries.ts`) consumed by one route (`src/handlers/share.ts`). The stock
+  31-line file (`Council.queries.ts`) consumed by one route (`src/handlers/share.ts`). The stock
   gap is real, so it stays for now, but it is a clear candidate to delete as soon as stock
   `queriesFile()` gains composition loaders and verb filtering (or if replaced by a ~10-line
   hand-written Drizzle query).
