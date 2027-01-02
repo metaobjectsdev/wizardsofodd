@@ -82,7 +82,8 @@ then exits non-zero because of the errors above.)
   field read or constructed directly in hand-written TypeScript, like `WizardUserPayload.question`,
   `tsc` catches those TypeScript call sites once regenerated — and goes green again as soon
   as you update them, even if the `.mustache` file is still broken.)
-- **Only `meta verify` (`npm run demo:drift`) catches prompt drift and stale generated code:**
+- **`tsc` never catches prompt drift or stale generated code; `meta verify` (`npm run demo:drift`)
+  does:**
   1. **Prompt template drift (`--templates`)** — `tsc` never reads `.mustache` files. Both
      `verdict/user.mustache:5` and `wizards/user.mustache:8` still bind `{{takeMarkdown}}`
      and would silently render blank prior takes in production; `meta verify` stops the build
@@ -90,6 +91,8 @@ then exits non-zero because of the errors above.)
   2. **Codegen drift (`--codegen`)** — `meta verify` regenerates every target into a temp
      directory and diffs the committed tree, catching the three stale files across two targets
      (`TurnLens.ts`, `TurnLens.lineage.ts`, `prompts.ts`) before `npm run gen:db` is run.
+  The tests notice the blank prior takes after regeneration, but only for the prompts they
+  render; `meta verify` names the template, variable and line before any regeneration.
   (Separately, `npm run verify:db` runs `meta verify --dialect d1` to catch database schema
   and fixed-row drift that `tsc` never sees either.)
 

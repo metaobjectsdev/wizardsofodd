@@ -36,10 +36,10 @@ export function registerShareRoutes(app: Hono<{ Bindings: Env }>): void {
 
   app.get("/c/:slug", async (c) => {
     const slug = c.req.param("slug");
-    if (!isValidSlug(slug)) return c.text("Not found", 404);
+    if (!isValidSlug(slug)) return c.notFound();
     const db = getDb(c.env);
     const data = await findCouncilWithTurns(db, slug);
-    if (!data) return c.text("Not found", 404);
+    if (!data) return c.notFound();
     const html = renderShareHtml(data);
     return c.html(html);
   });

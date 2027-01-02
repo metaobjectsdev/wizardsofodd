@@ -292,4 +292,12 @@ app.post("/api/council", async (c) => {
 
 registerShareRoutes(app);
 
+app.notFound((c) => {
+  const isPageRequest =
+    (c.req.method === "GET" || c.req.method === "HEAD") &&
+    !c.req.path.startsWith("/api/") &&
+    !c.req.path.endsWith(".json");
+  return isPageRequest ? c.env.ASSETS.fetch(c.req.url) : c.text("404 Not Found", 404);
+});
+
 export default app;

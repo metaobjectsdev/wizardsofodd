@@ -5,7 +5,7 @@
  * prompts from scripts/prompts/, posts SDXL workflows to a local ComfyUI instance,
  * downloads the result, and writes WebP to public/.
  *
- *   npm run gen:assets                    # all 7
+ *   npm run gen:assets                    # all 12
  *   npm run gen:assets -- --background    # background only
  *   npm run gen:assets -- --wizard grumbel        # one portrait
  *   npm run gen:assets -- --wizard verdict-seal   # the seal

@@ -44,6 +44,24 @@ describe("Site static routes, metadata and 404 handling", () => {
     }
   });
 
+  it.each([
+    ["a malformed share slug", "/c/bad!"],
+    ["an unknown share slug", "/c/nonexist"],
+    ["an unmatched share path", "/c/a/b"],
+  ])("answers %s with the friendly 404 page from the Worker", async (_case, path) => {
+    const res = await SELF.fetch(`https://wizardsofodd.com${path}`);
+    expect(res.status).toBe(404);
+    expect(res.headers.get("content-type")).toMatch(/text\/html/);
+    expect(await res.text()).toContain('href="/"');
+  });
+
+  it("keeps the share data address answering 404 in plain text", async () => {
+    const res = await SELF.fetch("https://wizardsofodd.com/c/nojson00.json");
+    expect(res.status).toBe(404);
+    expect(res.headers.get("content-type")).toMatch(/text\/plain/);
+    expect(await res.text()).toBe("Not found");
+  });
+
   it("keeps existing static and worker routes working", async () => {
     const css = await env.ASSETS.fetch("https://wizardsofodd.com/styles.css");
     expect(css.status).toBe(200);
