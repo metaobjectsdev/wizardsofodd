@@ -1,3 +1,4 @@
+import { mountTimersPageRouteHono, mountTimersRouteHono } from "@metaobjectsdev/runtime-ts/hono";
 import type { Context } from "hono";
 import { Hono } from "hono";
 import { convene } from "./council/orchestrator";
@@ -38,12 +39,9 @@ export interface Env {
   CF_ACCESS_CLIENT_SECRET?: string;
   /** Optional API token so the Worker can reach a search endpoint that uses Bearer authentication. */
   SEARCH_API_TOKEN?: string;
+  /** Optional secret key guarding GET /timers and GET /timers/page; unset or empty disables both routes. */
+  TIMERS_KEY?: string;
 }
-
-const app = new Hono<{ Bindings: Env }>();
-
-registerHealthRoutes(app);
-registerVersionRoutes(app);
 
 // Pull the woo_vid value out of a Cookie header that may contain other cookies,
 // e.g. "a=b; woo_vid=...; c=d". Only the shape we mint counts, so that a made-up
@@ -141,10 +139,23 @@ async function runGates(
 }
 
 // The question cap is declared once, as CouncilRequest.question's maxLength.
-const MAX_QUESTION_CHARS = CouncilRequestInsertSchema.shape.question.maxLength;
-if (MAX_QUESTION_CHARS === null) throw new Error("CouncilRequest.question must declare a maxLength");
+const MAX_QUESTION_CHARS: number = (() => {
+  const max = CouncilRequestInsertSchema.shape.question.maxLength;
+  if (max === null) throw new Error("CouncilRequest.question must declare a maxLength");
+  return max;
+})();
 
-app.post("/api/council", async (c) => {
+function createApp(timersEnv: Readonly<Record<string, string | undefined>>): Hono<{ Bindings: Env }> {
+  const app = new Hono<{ Bindings: Env }>();
+
+  registerHealthRoutes(app);
+  registerVersionRoutes(app);
+  // Shipped MetaObjects timers read address (GET /timers) and timings page (GET /timers/page).
+  // Both stay unregistered (404) unless TIMERS_KEY is set in the Worker's env.
+  mountTimersRouteHono({ app, keyEnv: "TIMERS_KEY", env: timersEnv });
+  mountTimersPageRouteHono({ app, keyEnv: "TIMERS_KEY", env: timersEnv });
+
+  app.post("/api/council", async (c) => {
   const rawBody: unknown = await c.req.json().catch(() => null);
   const body: Partial<Record<keyof CouncilRequest, unknown>> =
     typeof rawBody === "object" && rawBody !== null && !Array.isArray(rawBody)
@@ -330,14 +341,29 @@ app.post("/api/council", async (c) => {
   return new Response(stream, { headers });
 });
 
-registerShareRoutes(app);
+  registerShareRoutes(app);
 
-app.notFound((c) => {
-  const isPageRequest =
-    (c.req.method === "GET" || c.req.method === "HEAD") &&
-    !c.req.path.startsWith("/api/") &&
-    !c.req.path.endsWith(".json");
-  return isPageRequest ? c.env.ASSETS.fetch(c.req.url) : c.text("404 Not Found", 404);
-});
+  app.notFound((c) => {
+    const isPageRequest =
+      (c.req.method === "GET" || c.req.method === "HEAD") &&
+      !c.req.path.startsWith("/api/") &&
+      !c.req.path.endsWith(".json");
+    return isPageRequest ? c.env.ASSETS.fetch(c.req.url) : c.text("404 Not Found", 404);
+  });
 
-export default app;
+  return app;
+}
+
+let cachedTimersKey: string | undefined;
+let cachedApp: Hono<{ Bindings: Env }> | undefined;
+
+export default {
+  fetch(request: Request, env: Env, ctx?: ExecutionContext): Response | Promise<Response> {
+    const key = typeof env?.TIMERS_KEY === "string" ? env.TIMERS_KEY : "";
+    if (cachedApp === undefined || cachedTimersKey !== key) {
+      cachedTimersKey = key;
+      cachedApp = createApp(key ? { TIMERS_KEY: key } : {});
+    }
+    return cachedApp.fetch(request, env, ctx);
+  },
+};

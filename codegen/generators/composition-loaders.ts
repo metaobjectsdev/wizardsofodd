@@ -23,6 +23,7 @@ import {
   isMetaObject,
   resolveObjectRef,
   RELATIONSHIP_SUBTYPE_COMPOSITION,
+  timersGenerateOf,
   type MetaObject,
 } from "@metaobjectsdev/metadata";
 import {
@@ -36,6 +37,7 @@ import {
   GENERATED_HEADER,
   getPkInfo,
   hasAnyRdbSource,
+  httpRuntimeSpecifier,
   reverseFksFor,
   sidecarLine,
   TsWriter,
@@ -110,7 +112,16 @@ function writeLoader(w: TsWriter, obj: MetaObject, part: CompositionPart, ctx: R
     w.line(`const ${parentVar} = await find${entityName}ById(db, ${pkField});`);
     w.block(`if (!${parentVar}) {`, () => w.line("return null;"));
     const select = `db.select().from(${part.childTable}).where(${eq}(${part.childTable}.${part.fkField}, ${pkField}))`;
-    w.line(`const ${part.relName} = await ${select}${orderBy.length > 0 ? `.orderBy(${orderBy.join(", ")})` : ""};`);
+    const selectExpr = `${select}${orderBy.length > 0 ? `.orderBy(${orderBy.join(", ")})` : ""}`;
+    if (timersGenerateOf(ctx.loadedRoot)) {
+      const timed = w.use("timed", httpRuntimeSpecifier("timers", ctx, effectivePackage(obj)));
+      const childOp = `findBy${part.fkField.charAt(0).toUpperCase()}${part.fkField.slice(1)}`;
+      w.line(
+        `const ${part.relName} = await ${timed}(${JSON.stringify(part.child.resolutionKey())}, ${JSON.stringify(childOp)}, () => ${selectExpr});`,
+      );
+    } else {
+      w.line(`const ${part.relName} = await ${selectExpr};`);
+    }
     w.line(`return { ${parentVar}, ${part.relName} };`);
   });
 }

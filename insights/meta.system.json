@@ -51,6 +51,12 @@
               }
             },
             {
+              "credential.secret": {
+                "name": "TIMERS_KEY",
+                "@description": "Optional Bearer secret that enables and guards GET /timers and GET /timers/page; unset or empty disables both routes."
+              }
+            },
+            {
               "role.service": {
                 "name": "worker",
                 "@description": "What the Worker may use.",

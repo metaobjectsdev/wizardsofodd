@@ -454,3 +454,30 @@ metadata:
               counterexample: "An answer that contains a script which runs on the page"
               implementedBy: ["wizardsofodd::WizardOutput.takeMarkdown", "wizardsofodd::VerdictOutput.takeMarkdown"]
               notes: "Proven by test/web/Markdown.test.tsx 'escapes raw HTML in the source'."
+    - requirement.functional:
+        name: CallTimings
+        description: "In-process timings of the outside calls a council makes, readable only with the Worker's timings key."
+        title: "Call timings"
+        level: 3
+        status: live
+        statement: "The operator can inspect how long each outside call of a council took, without exposing timings to visitors"
+        counterexample: "A slow council with no way for the operator to tell whether the wizards, web search, bot check or database took the time, or a timing address open without a key"
+        children:
+          - requirement.functional:
+              name: GuardedTimersPage
+              title: "Guarded timings routes"
+              level: 4
+              status: live
+              statement: "GET /timers and GET /timers/page exist only when TIMERS_KEY is set, and GET /timers refuses missing or wrong keys with the same 404 as an unknown address"
+              counterexample: "Either timings address answering when TIMERS_KEY is unset, or GET /timers revealing its existence to an unauthenticated caller"
+              implementedBy: ["metaobjects::timers::Timers"]
+              notes: "Proven by test/timers.test.ts."
+          - requirement.functional:
+              name: CouncilCallsTimed
+              title: "Outside calls timed once"
+              level: 4
+              status: live
+              statement: "A council records each outside call once under fixed names — wizard first word and whole answer as two rows, the Clerk's verdict, web search, Turnstile check, database and KV calls — and counts stopped or failed calls as failures"
+              counterexample: "A council whose outside calls leave no timing rows, whose streamed wizard answers collapse into one row, or whose failed or stopped calls count as fast successes"
+              implementedBy: ["wizardsofodd::emitWizardTake", "wizardsofodd::emitVerdict", "wizardsofodd::Council", "wizardsofodd::CouncilTurn", "wizardsofodd::SpendLedger", "wizardsofodd::Limit"]
+              notes: "Proven by test/timers.test.ts."

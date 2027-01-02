@@ -2,6 +2,7 @@
 // Source metadata: Council (Council)
 // Extend in your own module (e.g. Council.extra.ts) — nothing imports it for you.
 
+import { timed } from "@metaobjectsdev/runtime-ts/timers";
 import { asc, eq } from "drizzle-orm";
 import type { BaseSQLiteDatabase } from "drizzle-orm/sqlite-core";
 import { type Council, councils } from "./Council";
@@ -10,8 +11,10 @@ import { type CouncilTurn, councilTurns } from "./CouncilTurn";
 type Db = BaseSQLiteDatabase<"sync" | "async", unknown, Record<string, unknown>>;
 
 export async function findCouncilById(db: Db, id: string): Promise<Council | null> {
-  const [council] = await db.select().from(councils).where(eq(councils.id, id)).limit(1);
-  return council ?? null;
+  return timed("wizardsofodd::Council", "findById", async () => {
+    const [council] = await db.select().from(councils).where(eq(councils.id, id)).limit(1);
+    return council ?? null;
+  });
 }
 
 /** A Council with the CouncilTurn rows it owns (relationship.composition `turns`). */
@@ -26,6 +29,6 @@ export async function findCouncilWithTurns(db: Db, id: string): Promise<CouncilW
   if (!council) {
     return null;
   }
-  const turns = await db.select().from(councilTurns).where(eq(councilTurns.councilId, id)).orderBy(asc(councilTurns.ordinal));
+  const turns = await timed("wizardsofodd::CouncilTurn", "findByCouncilId", () => db.select().from(councilTurns).where(eq(councilTurns.councilId, id)).orderBy(asc(councilTurns.ordinal)));
   return { council, turns };
 }

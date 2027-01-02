@@ -27,6 +27,18 @@
                 "@description": "GET /version.json: the build that is live.",
                 "@public": true
               }
+            },
+            {
+              "operation.query": {
+                "name": "getTimers",
+                "@description": "GET /timers: in-process call timings (compact text or JSON), registered only when TIMERS_KEY is set and guarded by Authorization: Bearer <TIMERS_KEY>."
+              }
+            },
+            {
+              "operation.query": {
+                "name": "getTimersPage",
+                "@description": "GET /timers/page: self-contained timings page that prompts for TIMERS_KEY in memory and reads GET /timers; registered only when TIMERS_KEY is set."
+              }
             }
           ]
         }

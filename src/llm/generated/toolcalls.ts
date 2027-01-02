@@ -90,6 +90,7 @@ export async function callEmitVerdict(p: ToolcallParams): Promise<VerdictOutput>
       model: EMIT_VERDICT_MODEL,
       maxTokens: EMIT_VERDICT_MAX_TOKENS,
       effort: EMIT_VERDICT_EFFORT,
+      timerName: "wizardsofodd::emitVerdict",
       ...optional,
     });
   } catch (err) {
@@ -107,6 +108,7 @@ export async function callEmitVerdict(p: ToolcallParams): Promise<VerdictOutput>
         model: EMIT_VERDICT_MODEL,
         maxTokens: EMIT_VERDICT_MAX_TOKENS,
         effort: EMIT_VERDICT_EFFORT,
+        timerName: "wizardsofodd::emitVerdict",
         ...optional,
       });
     } catch (retryErr) {
@@ -134,6 +136,7 @@ export async function callEmitWizardTake(p: ToolcallParams): Promise<WizardOutpu
       model: EMIT_WIZARD_TAKE_MODEL,
       maxTokens: EMIT_WIZARD_TAKE_MAX_TOKENS,
       effort: EMIT_WIZARD_TAKE_EFFORT,
+      timerName: "wizardsofodd::emitWizardTake",
       ...optional,
     });
   } catch (err) {
@@ -148,6 +151,7 @@ export async function callEmitWizardTake(p: ToolcallParams): Promise<WizardOutpu
         model: EMIT_WIZARD_TAKE_MODEL,
         maxTokens: EMIT_WIZARD_TAKE_MAX_TOKENS,
         effort: EMIT_WIZARD_TAKE_EFFORT,
+        timerName: "wizardsofodd::emitWizardTake",
         ...optional,
       });
   }
@@ -167,6 +171,7 @@ export async function* streamEmitWizardTake(p: StreamToolcallParams<WizardOutput
       model: EMIT_WIZARD_TAKE_MODEL,
       maxTokens: EMIT_WIZARD_TAKE_MAX_TOKENS,
       effort: EMIT_WIZARD_TAKE_EFFORT,
+      timerName: "wizardsofodd::emitWizardTake",
       streamField: p.streamField,
       ...streamOptional,
     })) {
@@ -190,6 +195,7 @@ export async function* streamEmitWizardTake(p: StreamToolcallParams<WizardOutput
         model: EMIT_WIZARD_TAKE_MODEL,
         maxTokens: EMIT_WIZARD_TAKE_MAX_TOKENS,
         effort: EMIT_WIZARD_TAKE_EFFORT,
+        timerName: "wizardsofodd::emitWizardTake",
         ...optional,
       });
       yield { type: "result", value };
@@ -203,6 +209,7 @@ export async function* streamEmitWizardTake(p: StreamToolcallParams<WizardOutput
         model: EMIT_WIZARD_TAKE_MODEL,
         maxTokens: EMIT_WIZARD_TAKE_MAX_TOKENS,
         effort: EMIT_WIZARD_TAKE_EFFORT,
+        timerName: "wizardsofodd::emitWizardTake",
         streamField: p.streamField,
         ...streamOptional,
       });

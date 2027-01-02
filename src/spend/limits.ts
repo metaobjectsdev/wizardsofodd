@@ -1,5 +1,6 @@
+import { timed } from "@metaobjectsdev/runtime-ts/timers";
 import { schema, type Db } from "../db/client";
-import { LimitAppliesToEnum, LimitCountsEnum, LimitPerEnum, type Limit } from "../db/generated/Limit";
+import { Limit, LimitAppliesToEnum, LimitCountsEnum, LimitPerEnum } from "../db/generated/Limit";
 import {
   EMIT_VERDICT_MAX_TOKENS,
   EMIT_VERDICT_MODEL,
@@ -148,7 +149,7 @@ export function parseLimits(rows: readonly Limit[]): SpendLimits | null {
 
 export async function readLimits(db: Db): Promise<SpendLimits | null> {
   try {
-    return parseLimits(await db.select().from(schema.limits));
+    return parseLimits(await timed(Limit.$fullName, "list", () => db.select().from(schema.limits)));
   } catch (err) {
     console.error("[spend] could not read usage_limit; failing closed", err);
     return null;
