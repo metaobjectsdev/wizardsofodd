@@ -87,13 +87,15 @@ project's own vocabulary, strict-provenance-clean (ADR-0023):
 
 - **`template.streamFrame`** — a brand-new project-local subtype (MetaObjects core has no SSE
   concept). It pairs an `@eventName` with a `@payloadRef`; `sseFrames` walks these nodes.
-- **`@retryReminder` on core `template.toolcall`** — a vendor attr *added to* a core subtype via
-  `registry.extend`. The structured fallback payload rides the registered `attr.properties` bag
-  (an undeclared `@fallback` would fail load under strict provenance — `ERR_UNKNOWN_ATTR`).
+- **`@retryReminder` and `@model` on core `template.toolcall`** — two attrs *added to* a core
+  subtype via `registry.extend` (core `template.toolcall` declares `@maxTokens` only; core
+  `@model` lives on `template.prompt`). The structured fallback payload rides the registered
+  `attr.properties` bag (an undeclared `@fallback` would fail load under strict provenance —
+  `ERR_UNKNOWN_ATTR`).
 
-The custom generators (`sseFrames`, `structuredCompletion`, `lineageMappers`,
-plus `mustacheTemplates` + `wizardData`) implement the same `Generator` interface as the
-built-ins, each writing under a target `outDir` so the drift gate covers their output.
+The custom and owned generators (`compositionLoaders`, `lineageMappers`, `mustacheTemplates`,
+`sseFrames`, `structuredCompletion`, `wizardData`) implement the same `Generator` interface as
+the built-ins, each writing under a target `outDir` so the drift gate covers their output.
 
 ## The drift gate
 
@@ -137,23 +139,46 @@ Reference projects that admit friction are believed. Real things this project hi
 - **A nested-value-object FQN codegen bug** in an earlier `@metaobjectsdev/codegen-ts` surfaced
   from this project and was fixed upstream (the `promptRender` FQN handling in 0.15.18).
 
-## Owned generators: why each one exists
+## Custom generators and metamodel extensions
 
-The entity modules, the barrel, the `<Entity>Names` constants, the prompt render handles and the
-docs site run as shipped from `@metaobjectsdev/codegen-ts/generators`; the project keeps no copy of
-them. Until MetaObjects 1.2.0 it carried ejected copies of `entity`, `barrel` and `queries`; the
-first two had no edits of their own (only an older header) and are gone. Each generator the project
-still owns emits something no shipped generator does (`meta gen --list --probe` is the catalog it
-was checked against), and says so in its header:
+The entity modules (`entityFile`), the barrel (`barrel`), the `<Entity>Names` constants
+(`namesFile`), the prompt render handles (`promptRender`), the coding-agent pages
+(`agentDocsFile`) and the browsable model explorer (`docsSiteFile`) run as shipped from
+`@metaobjectsdev/codegen-ts/generators`; the project keeps no copy of them. Until MetaObjects
+1.2.0 it carried ejected copies of `entity`, `barrel` and `queries`; the first two had no edits
+of their own (only an older header) and are gone.
 
-| Generator | Emits | Why no shipped generator covers it |
-|---|---|---|
-| `compositionLoaders` (`codegen/generators/`) | `Council.queries.ts`: `findCouncilById` + `findCouncilWithTurns` | stock `queries` emits full CRUD for every entity, has no verb filter and no composition loader |
-| `structuredCompletion` | `toolcalls.ts`: forced `tool_use` wrappers with the toolcall's `@model` and `@maxTokens`, retry and fallback | nothing shipped reads `template.toolcall`; the shipped LLM generators parse a `template.prompt` text reply |
-| `sseFrames` | `council-frames.ts` | `template.streamFrame` is project-local vocabulary |
-| `lineageMappers` | `*.lineage.ts` copies along field `extends` | no shipped generator maps between related objects |
-| `mustacheTemplates` | `templates.ts`, the template text inlined for a Worker | shipped render handles resolve text through a provider at runtime |
-| `wizardData` | the typed roster: one list for the page, one with the text for the model | it reads instance data under `data/`, which shipped generators never read |
+Every remaining generator and metamodel extension of our own is listed below, checked directly
+against the installed `@metaobjectsdev/*@1.4.0` packages (`meta gen --list --probe`,
+`meta types`, and the shipped generator modules in `node_modules/@metaobjectsdev/codegen-ts`):
+
+| File | Lines | What it makes or registers | Why stock MetaObjects 1.4.0 does not do it | What would let us delete it |
+|---|---:|---|---|---|
+| [`codegen/generators/composition-loaders.ts`](../codegen/generators/composition-loaders.ts) (`compositionLoaders`) | 165 | `src/db/generated/Council.queries.ts` (`CouncilWithTurns`, `findCouncilById`, `findCouncilWithTurns` ordered by `ordinal`) | Stock `queriesFile()` accepts only `{ filter?, target? }`: it emits full CRUD (`findById`, `list`, `create`, `update`, `deleteById`, plus reverse FK finders on child entities), has no verb filter to omit unused/validating writes, and emits no `relationship.composition` aggregate loader (`find<Root>With<Parts>`). | Stock `queriesFile()` adding a composition aggregate loader ordered by remaining child PK fields plus a verb/read-only filter — or replacing the single call site (`src/handlers/share.ts`) with a small hand-written Drizzle read. |
+| [`src/codegen/lineage-mappers-generator.ts`](../src/codegen/lineage-mappers-generator.ts) (`lineageMappers`) | 249 | `src/db/generated/{Council,CouncilTurn,SharedCouncil,SharedTurn,TurnLens}.lineage.ts` — forward and reverse typed copy functions between `extends`-linked objects (with `reverse: "orNull"` and `nullForAbsent`) | No shipped generator in 1.4.0 generates object-to-object copy or projection mappers along field `extends` chains or shared abstract roots. | A shipped lineage-mapper / projection-copy generator in `@metaobjectsdev/codegen-ts` covering forward copies, nullable reverse (`orNull`), `nullForAbsent`, and shared-abstract enum pairing. |
+| [`src/codegen/mustache-templates-generator.ts`](../src/codegen/mustache-templates-generator.ts) (`mustacheTemplates`) | 72 | `src/render/generated/templates.ts` — inlines every `.mustache` file under `data/templates/` into `TEMPLATES` and exports an `InMemoryProvider` (`templateProvider`) | Stock `promptRender()` only accepts `{ outFile?, target? }` and emits handles that expect a runtime `Provider`; nothing shipped bundles external `.mustache` files into a JS/TS module for runtimes like Cloudflare Workers that have no filesystem. | A shipped template-bundling generator (or an inline-bundle option on `promptRender()` / `@metaobjectsdev/render`) that embeds `--prompts <dir>` into a drift-checked `InMemoryProvider` module. |
+| [`src/codegen/sse-frames-generator.ts`](../src/codegen/sse-frames-generator.ts) (`sseFrames`) | 160 | `src/web/generated/council-frames.ts` — `CouncilFrameEventName`, `CouncilFrame` discriminated union, `CouncilFrameOf<E>`, `COUNCIL_EVENTS`, `encodeCouncilFrame`, `isCouncilFrameEvent`, `toCouncilFrame` | `template.streamFrame` is a project-local subtype; MetaObjects 1.4.0 core has no SSE / stream-frame subtype and ships no SSE union or wire-codec generator. | Core MetaObjects promoting a stream-event subtype (as `template.toolcall` graduated earlier) and shipping a TypeScript discriminated-union + SSE encoder/narrower generator. |
+| [`src/codegen/structured-completion-generator.ts`](../src/codegen/structured-completion-generator.ts) (`structuredCompletion`) | 406 | `src/llm/generated/toolcalls.ts` — `callEmitWizardTake`, `streamEmitWizardTake`, `callEmitVerdict` wrapping `completeStructured` / `streamStructured` with `@model`, `@maxTokens`, `@retryReminder` and optional `@fallback` | No shipped generator in 1.4.0 reads `template.toolcall`. Shipped LLM generators (`output-prompt`, `output-parser`, `extractor`, `trace-helper`) work off `template.prompt` (`@responseRef` text parsing) or `LlmCallBase` entities; `contract-schema` (`profile: "strict"`) emits static JSON Schema files only. | A shipped `template.toolcall` adapter/generator supporting structured tool-use calls, streaming deltas, retry reminders and fallbacks — or moving the retry/streaming loop into generic runtime helpers in `src/llm/` so the generator shrinks to a thin metadata table. |
+| [`src/codegen/wizard-data-generator.ts`](../src/codegen/wizard-data-generator.ts) (`wizardData`) | 124 | `src/personas/generated/wizards.ts` (`WIZARDS`, browser-safe subset) and `guild.ts` (`GUILD`, full records with prompt text for the Worker only), validated against `WizardInsertSchema` plus filename-`id` and `bickersWith` checks | Shipped codegen generators read metadata under `metaobjects/` only; none loads instance YAML for an `object.value` from `data/`, enforces cross-record reference checks (`bickersWith`), or splits browser vs server-only fields into separate bundles. (`rows/<Entity>.yaml` is for fixed D1 table rows via `meta migrate`, not in-memory value bundles.) | A shipped validated static-data generator for `object.value` records with cross-record reference checks and public/private field splitting — or moving wizards into a D1 fixed-row entity (`rows/Wizard.yaml`) if a DB read per request were acceptable. |
+| [`src/codegen/wizardsofodd-provider.ts`](../src/codegen/wizardsofodd-provider.ts) (`wizardsofoddProvider`) | 108 | Metamodel extension (`MetaDataTypeProvider`): adds `@retryReminder` and `@model` to core `template.toolcall`, and registers project-local `template.streamFrame` (`@eventName`, `@payloadRef`) | Verified with `meta types template.toolcall --detail` and `meta types template`: in 1.4.0 core `template.toolcall` carries `@maxTokens`, `@owner`, `@payloadRef`, `@since`, `@toolName` (no `@model`, no `@retryReminder`), and core `template.*` has no `streamFrame` subtype. | Core adding `@model` to `template.toolcall` (peer of `@maxTokens`), an Anthropic tool-call provider or runtime retry config for `@retryReminder`, and core promoting a stream-frame subtype. |
+
+Total custom codegen + provider code: **1,284 lines** across 7 files.
+
+**Finds from checking each file against MetaObjects 1.4.0:**
+
+- Every generator and provider above covers a real gap in MetaObjects 1.4.0 — none duplicates a
+  shipped generator as of 1.4.0.
+- **`structuredCompletion` (406 lines) is over-sized for two toolcalls.** While no shipped
+  generator reads `template.toolcall`, most of those 406 lines stamp out Anthropic retry and
+  streaming control flow (`callEmit*` / `streamEmit*`) for just two nodes (`emitWizardTake` and
+  `emitVerdict`). Moving that control flow into generic runtime helpers in `src/llm/` and
+  generating only the per-toolcall spec table would cut most of the custom generator code without
+  losing drift coverage.
+- **`compositionLoaders` (165 lines) carries a high ratio for one read.** It emits a single
+  27-line file (`Council.queries.ts`) consumed by one route (`src/handlers/share.ts`). The stock
+  gap is real, so it stays for now, but it is a clear candidate to delete as soon as stock
+  `queriesFile()` gains composition loaders and verb filtering (or if replaced by a ~10-line
+  hand-written Drizzle query).
 
 The cost test the audit applies (authored lines against emitted lines) fails for most of these:
 they are larger than what they emit. They stay because the point is drift protection, not

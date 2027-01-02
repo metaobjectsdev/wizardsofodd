@@ -3,7 +3,7 @@ import { defineConfig } from "@metaobjectsdev/cli";
 // handles are the SHIPPED generators, imported as-is: this project changes nothing
 // they emit, so it owns no copy of them (an unchanged owned copy only falls behind
 // the reference; `meta eject --list` reports any it finds).
-import { barrel, docsSiteFile, entityFile, namesFile, promptRender } from "@metaobjectsdev/codegen-ts/generators";
+import { agentDocsFile, barrel, docsSiteFile, entityFile, namesFile, promptRender } from "@metaobjectsdev/codegen-ts/generators";
 // Owned generators: each emits something no shipped generator does, and its header
 // says what and why. codegen/generators/ holds the one for the persistence target;
 // src/codegen/ holds the ones for prompts, personas, tool calls and SSE frames.
@@ -45,6 +45,9 @@ export default defineConfig({
   // contract explicit for anyone who later adds one.
   importBase: "../../db/generated",
   dialect: "sqlite",
+  // The React SPA is hand-written (no formFile/tanstackQuery generator is wired),
+  // so tell agent-docs explicitly there is no generated UI tier to document.
+  includeUiTier: false,
   // No `dbImport`: since 0.24.3 it is demanded at the point of USE — by a generator
   // that actually emits `import { db } from …`. This project's composition loaders
   // take `db` as an explicit parameter (see src/db/generated/*.queries.ts) and the
@@ -69,9 +72,10 @@ export default defineConfig({
     llm: { outDir: "./src/llm/generated" },
     web: { outDir: "./src/web/generated" },
     // Documentation target (every docs factory writes here unless given another `target`).
+    // `agent-docs` writes docs/generated/agent/ (committed and covered by `meta verify --codegen`).
     // The metaobjects.dev site deploy clones this repo and runs
-    // `meta gen --generators docs-site`; the site lands in ./docs/generated/site. The
-    // directory is git-ignored build output, so `meta verify --codegen` does not compare it.
+    // `meta gen --generators docs-site`; the site lands in ./docs/generated/site, which is
+    // git-ignored build output so `meta verify --codegen` skips only that subdirectory.
     docs: { outDir: "./docs/generated" },
   },
   generators: [
@@ -111,6 +115,9 @@ export default defineConfig({
       { from: "Council", to: "SharedCouncil", nullForAbsent: true },
       { from: "CouncilTurn", to: "SharedTurn", nullForAbsent: true },
     ]),
+    // Pages for coding agents (→ docs target, agent/schema.md and agent/requirements.md),
+    // committed and covered by `meta verify --codegen`.
+    agentDocsFile(),
     // The browsable docs site for the model (→ docs target, site/). `prompts` points at
     // the external Mustache sources under data/ (outside metaobjects/) so the site shows
     // prompt TEXT, not just the declarations. `title` is pinned: it defaults to the checkout's

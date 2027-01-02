@@ -69,6 +69,14 @@ When the project serves the generated routes (any port):
 - `PUT` is the same partial update as `PATCH`. Send only declared fields: an undeclared key is 400 `unknown_fields` (unless `api.unknownFields` is `drop`).
 - Errors are `{"error": "<code>"}`: 400 for validation (`issues` lists each problem) and bad filter/sort (`invalid_filter_field`, `_op`, `_value`, `invalid_sort`, each naming `field`), 404 `not_found`, 409 unique/FK conflict.
 
+## Pages generated for this project
+
+The project's `gen` command writes these from the metadata (they are regenerated output, like the
+code). Read the one for a tier before you change that tier:
+
+- `docs/generated/agent/schema.md`: before you touch persistence: tables, columns, keys and views.
+- `docs/generated/agent/requirements.md`: before you add or change a capability.
+
 ## Rules
 
 - What the metadata describes is generated, never hand-written (tables, types, validators, foreign keys, schema, migrations). Hand-write only what it cannot describe, on top (or a one-off not worth modeling).

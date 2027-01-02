@@ -144,7 +144,7 @@ Open the printed URL. `.dev.vars` is gitignored and only used by `wrangler dev`.
    ```bash
    npm run gen:assets -- --wizard grumbel            # one wizard
    npm run gen:assets -- --background                # the background
-   npm run gen:assets                                # all 7
+   npm run gen:assets                                # all 12 (background, seal, and 10 wizards)
    ```
    Outputs land at `public/background.webp` and `public/portraits/<slug>.webp`.
 
@@ -192,6 +192,8 @@ never on the command line). The host-side copies live in
 | Secret | Source | What it does |
 |---|---|---|
 | `ANTHROPIC_API_KEY` | Anthropic console → Settings → API Keys | LLM calls for council |
+| `TURNSTILE_SECRET` | CF Zero Trust → Turnstile → widget secret | Verifies visitor Turnstile tokens |
+| `SEARCH_URL` | Your search endpoint | Optional SearXNG search base URL |
 | `CF_ACCESS_CLIENT_ID` | CF Zero Trust → Access → Service Auth → Service Tokens → `wizardsofodd-worker` | Search-endpoint auth |
 | `CF_ACCESS_CLIENT_SECRET` | Same | (paired with above; shown ONCE on creation) |
 | `SEARCH_API_TOKEN` | Your search endpoint | Optional Bearer token for the search endpoint |
@@ -335,15 +337,12 @@ schema production does not have yet.
 
 ## Common gotchas
 
-- **Wrangler is on 3.x and out-of-date**; works fine, but emits a warning on every
-  command. Don't blindly run `wrangler@4` upgrade — verify against the
-  Vitest pool's pinned compat first.
 - **`compatibility_date` is `2024-12-30`** intentionally (matches the Workers
   runtime version the test pool bundles). Don't bump it past whatever the
   installed `@cloudflare/vitest-pool-workers` supports or tests will warn-spam.
 - **`wrangler.jsonc`'s `run_worker_first: ["/api/*", "/c/*", "/version.json"]`** is what lets
-  those paths reach the Worker through the SPA fallback. If `/api/health` or `/version.json` ever starts
-  returning the homepage HTML, that's the first thing to check.
+  those paths reach the Worker ahead of static assets. If `/api/health` starts returning the 404
+  page or `/version.json` loses `Cache-Control: no-store`, that's the first thing to check.
 - **ComfyUI cold start sometimes hits `BrokenPipeError`** on the first
   generation. Always start with `--lowvram`; if it errors anyway, restart it.
 

@@ -56,7 +56,7 @@ src/
   middleware/           turnstile.ts
 src/**/generated/     GENERATED code — drift-gated, never hand-edited
 scripts/              generate-assets.ts (local ComfyUI, one-off), generate-favicons.ts, verify-portraits.ts
-docs/                 architecture.md, how-metaobjects-is-used.md, adr/, runbook.md
+docs/                 architecture.md, how-metaobjects-is-used.md, adr/, runbook.md, generated/agent/ (generated)
 .claude/ .metaobjects/  the shipped agent-context (skills + AGENTS.md)
 migrations/           D1 migrations (0006 on: `meta migrate --dialect d1` output; 0001-0005 predate it)
 wrangler.jsonc  vite.config.ts  metaobjects.config.ts
@@ -78,8 +78,6 @@ See [`docs/runbook.md`](docs/runbook.md) for deploy / regen / rotate / smoke-tes
 
 ## Conventions (the load-bearing ones)
 
-- **Metadata is the spine.** To change the model, edit `metaobjects/` and run `npm run gen:db`;
-  never hand-edit `src/**/generated/`. `npm run demo:drift` (and CI) must stay green.
 - **Named constants for metamodel strings** — import type/subtype/attr names from
   `@metaobjectsdev/metadata`; never inline `"template"`/`"toolcall"`/etc. (see `src/codegen/`).
 - **Resolving accessors, not own** (ADR-0039) — use `children()`/`attr()`, not `ownChildren()`/
