@@ -192,7 +192,8 @@ historical parallels). See [ADR-0004](./adr/0004-searxng-via-cf-access.md).
 | Search call fails / times out | Empty `SearchResult[]` returned; wizards proceed; Lorekeeper's prompt lampshades "my tower's library is unreachable today" |
 | A gate or limit refuses | 429 with in-character message; no council row, no LLM call |
 | A spend cap is reached mid-council | No further LLM call; the council closes with a fixed, unpaid verdict |
-| D1 or KV unavailable | The question is refused with a 500; no LLM call |
+| The limit rows cannot be read from D1 (including D1 being down) | 429 with the closed-Guild message; no LLM call |
+| KV unavailable, or a later D1 step fails before the council opens | The question is refused with a 500; no LLM call |
 
 ## Out of scope (current cut)
 
