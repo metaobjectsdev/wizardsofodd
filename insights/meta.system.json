@@ -11,7 +11,7 @@
             {
               "resource.rdb": {
                 "name": "db",
-                "@description": "Holds every question with its answers and verdict, and the daily record of councils and spending."
+                "@description": "Holds every question and verdict (councils), each wizard's turn (council_turns), the daily record of councils, spending and failed bot checks (spend_ledger), and the usage and spend limits (usage_limit)."
               }
             },
             {

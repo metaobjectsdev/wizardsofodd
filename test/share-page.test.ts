@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { renderShareHtml } from "../src/render/share-html";
+import { escapeHtml } from "../src/render/markdown-lite";
 import type { CouncilWithTurns } from "../src/db/generated/Council.queries";
 
 function fakeCouncil(overrides?: Partial<CouncilWithTurns>): CouncilWithTurns {
@@ -42,8 +43,24 @@ describe("renderShareHtml", () => {
     expect(html).toMatch(/^<!doctype html>/i);
     expect(html).toContain('property="og:title"');
     expect(html).toContain('property="og:description"');
-    expect(html).toContain('property="og:image"');
+    expect(html).toContain('property="og:image" content="https://wizardsofodd.com/portraits/verdict-seal.webp"');
     expect(html).toContain('name="robots" content="noindex"');
+  });
+
+  it("uses escapeHtml to escape HTML metacharacters in title and OG attributes", () => {
+    expect(escapeHtml(`<&>"'`)).toBe("&lt;&amp;&gt;&quot;&#39;");
+    const data = fakeCouncil();
+    const html = renderShareHtml({
+      ...data,
+      council: {
+        ...data.council,
+        question: `Is <script>"a" & 'b'</script> safe?`,
+        verdictMarkdown: `Use <tag> & "quotes"`,
+      },
+    });
+    expect(html).toContain("&lt;script&gt;&quot;a&quot; &amp; &#39;b&#39;&lt;/script&gt;");
+    expect(html).not.toContain("<script>");
+    expect(html).toContain('property="og:description" content="Use &lt;tag&gt; &amp; &quot;quotes&quot;"');
   });
 
   it("renders the question", () => {

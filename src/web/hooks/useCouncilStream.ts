@@ -5,9 +5,26 @@ import type { VerdictOutput } from "../../db/generated/VerdictOutput";
 import type { CouncilRequest } from "../../db/generated/CouncilRequest";
 import type { WizardFramePayload } from "../../db/generated/WizardFramePayload";
 import type { ErrorFramePayload } from "../../db/generated/ErrorFramePayload";
-import { CouncilStatusEnum, type CouncilStatus, type SharedCouncil } from "../../db/generated/SharedCouncil";
-import { KindEnum, type SharedTurn } from "../../db/generated/SharedTurn";
+import type { SharedCouncil } from "../../db/generated/SharedCouncil";
+import type { Kind, SharedTurn } from "../../db/generated/SharedTurn";
+import { CouncilStatusValues, type CouncilStatus } from "../../db/generated/enums";
 import { COUNCIL_EVENTS, toCouncilFrame, type CouncilFrame } from "../generated/council-frames";
+
+// Plain value tables checked by TypeScript against the generated model types,
+// keeping Zod schemas out of the browser bundle while failing tsc on enum drift.
+const COUNCIL_STATUS = {
+  pending: "pending",
+  partial: "partial",
+  complete: "complete",
+  error: "error",
+} as const satisfies Record<CouncilStatus, CouncilStatus>;
+
+const COUNCIL_STATUS_SET: ReadonlySet<string> = new Set(CouncilStatusValues);
+
+const TURN_KIND = {
+  wizard: "wizard",
+  error: "error",
+} as const satisfies Record<Kind, Kind>;
 
 // SSE event payload shapes — sourced directly from the codegen'd types so the
 // hook, the SSR share-page renderer, and the DB queries all speak the same shape.
@@ -180,7 +197,7 @@ function toSavedWizardTurn(t: Partial<SharedTurn> & Record<string, unknown>): Wi
   if (typeof t.wizardId !== "string" || typeof t.wizardName !== "string" || typeof t.takeMarkdown !== "string") {
     return null;
   }
-  if (t.kind === KindEnum.enum.error) {
+  if (t.kind === TURN_KIND.error) {
     return {
       kind: COUNCIL_EVENTS.error,
       wizardId: t.wizardId,
@@ -189,7 +206,7 @@ function toSavedWizardTurn(t: Partial<SharedTurn> & Record<string, unknown>): Wi
     };
   }
   if (
-    t.kind === KindEnum.enum.wizard &&
+    t.kind === TURN_KIND.wizard &&
     typeof t.stance === "string" &&
     typeof t.oneLineSummary === "string" &&
     typeof t.confidence === "number"
@@ -213,7 +230,7 @@ function toSavedWizardTurn(t: Partial<SharedTurn> & Record<string, unknown>): Wi
 
 function toSavedVerdict(c: Partial<SharedCouncil> & Record<string, unknown>): Verdict | null {
   if (
-    c.status !== CouncilStatusEnum.enum.complete ||
+    c.status !== COUNCIL_STATUS.complete ||
     typeof c.verdictStance !== "string" ||
     typeof c.verdictConfidence !== "number" ||
     typeof c.verdictMarkdown !== "string" ||
@@ -253,7 +270,7 @@ async function fetchSavedCouncil(slug: string): Promise<SavedCouncilLookup> {
       : undefined;
     const rawStatus = data.council?.status;
     const status =
-      typeof rawStatus === "string" && CouncilStatusEnum.safeParse(rawStatus).success
+      typeof rawStatus === "string" && COUNCIL_STATUS_SET.has(rawStatus)
         ? (rawStatus as CouncilStatus)
         : null;
     const verdict = data.council ? toSavedVerdict(data.council) : null;
@@ -320,7 +337,7 @@ export function useCouncilStream(options: UseCouncilStreamOptions = {}) {
           return;
         }
         // If the server already marked the council failed, stop polling right away.
-        if (saved.status === CouncilStatusEnum.enum.error) {
+        if (saved.status === COUNCIL_STATUS.error) {
           dispatch({
             type: "streamError",
             message: reason,

@@ -4,8 +4,8 @@ import type { Env } from "../index";
 // GET /version.json — the build stamp written by `npm run build:web`
 // (src/config/version-file.ts), served with `Cache-Control: no-store` so a
 // deploy is visible at once. The path goes through the Worker (wrangler.jsonc
-// run_worker_first) because static assets alone cannot set that header; without
-// the Worker in front, a missing file would fall through to the SPA's index.html.
+// run_worker_first) because static assets alone cannot set that header or answer a
+// missing file with uncached JSON.
 
 // Any origin works for the ASSETS binding; only the path is used.
 const ASSET_ORIGIN = "https://assets.invalid";

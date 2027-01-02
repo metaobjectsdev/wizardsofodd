@@ -29,7 +29,7 @@ A single Cloudflare Worker handles everything:
         │   ┌─ run_worker_first ──────────────────────────────┐    │
         │   │  Routes /api/*, /c/* and /version.json          │    │
         │   │  to the Worker first; everything else is        │    │
-        │   │  static; unknown paths fall back to index.html. │    │
+        │   │  static; unknown paths return 404 (404.html).   │    │
         │   └────────────────────────────────────────────────┘    │
         │                                                          │
         │     Bindings:                                            │
@@ -41,7 +41,8 @@ A single Cloudflare Worker handles everything:
         │       KILL_SWITCH, TURNSTILE_SITE_KEY (the count and     │
         │       dollar limits live in usage_limit; see ADR-0008)   │
         │     Secrets:                                             │
-        │       ANTHROPIC_API_KEY                                  │
+        │       ANTHROPIC_API_KEY, TURNSTILE_SECRET                │
+        │       SEARCH_URL (optional)                              │
         │       CF_ACCESS_CLIENT_ID, CF_ACCESS_CLIENT_SECRET       │
         │       SEARCH_API_TOKEN (optional)                        │
         │                                                          │
@@ -140,8 +141,8 @@ static assets, so it can send `Cache-Control: no-store`.
 
 ## Frontend (src/web/)
 
-React 18 SPA, Vite-bundled, no framework router (just route-on-URL in
-`App.tsx`):
+React 18 SPA, Vite-bundled, single-route (`App.tsx` renders `HomePage` directly;
+`/c/:slug` is SSR in the Worker):
 
 - `useCouncilStream` hook reads SSE frames from `POST /api/council`, parses
   them via `parseSseStream` (handles partial frames buffered across chunk
@@ -154,8 +155,8 @@ React 18 SPA, Vite-bundled, no framework router (just route-on-URL in
 - `WizardCard` and `VerdictCard` render the structured payload directly
   from the codegen'd `WizardOutput` / `VerdictOutput` types — `renderMarkdownLite`
   escape-then-render still handles wizard prose (no XSS surface).
-- A "Meet the Guild" preview shows all 10 wizards before the first submit;
-  hidden after submit so the live council takes over.
+- A "Meet the Guild" gallery shows all 10 wizards as toggle buttons so the
+  visitor can choose who answers before submitting.
 - Same components mount in `src/render/share-page.tsx` for SSR `/c/:slug`.
 
 ## Persona model
@@ -177,8 +178,9 @@ for the model, which only the Worker loads. See `docs/runbook.md` § "Adding a w
 
 ## Search architecture (Lorekeeper's RAG)
 
-A single search runs *before* the wizard loop. The same `SearchResult[]` is
-passed to every wizard's `buildWizardMessages` call. Lorekeeper's persona
+A single search starts in the background alongside the wizard loop. Any wizard
+marked `usesSearch` (The Lorekeeper) waits for it before speaking; other wizards
+start immediately and receive the `SearchResult[]` once it settles. Lorekeeper's persona
 instructions mandate that he cite the sources by URL; other wizards may cite
 if their technique benefits (and frequently do — e.g., Ozzimandias names real
 historical parallels). See [ADR-0004](./adr/0004-searxng-via-cf-access.md).

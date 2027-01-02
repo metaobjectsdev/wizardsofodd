@@ -22,59 +22,83 @@ disposable artifact. This app is a working proof: **one spine → many outputs, 
 
 | Metadata (`metaobjects/`, `data/`) | Generator | Generated artifact | Consumed by |
 |---|---|---|---|
-| `object.entity` (Council, CouncilTurn, SpendLedger, Limit) — `source.rdb`, identity, `field.enum`, `field.object`, `relationship.composition`, fixed rows (`rows/Limit.yaml`) | `entityFile` (shipped) / `compositionLoaders` (owned) / `meta migrate` | Drizzle D1 tables + Zod + `findCouncilWithTurns` (`src/db/generated/`) + D1 migrations and fixed-row sync | `src/db/queries.ts`, `src/spend/`, share routes |
+| `object.entity` (Council, CouncilTurn, SpendLedger, Limit) — `source.rdb`, identity, `field.enum`, `field.object`, `relationship.composition`, fixed rows (`rows/Limit.yaml`) | `entityFile`, `namesFile`, `barrel` (shipped) / `compositionLoaders` (owned) / `meta migrate` | Drizzle D1 tables + Zod + physical name constants + `findCouncilWithTurns` (`src/db/generated/`) + D1 migrations and fixed-row sync | `src/db/queries.ts`, `src/spend/`, share routes |
 | field-level `extends: <Source>.<field>` lineage | `lineageMappers` (custom) | typed copies between `WizardOutput` and its descendants, and the public `SharedCouncil` view of a council row (`src/db/generated/*.lineage.ts`) | persistence, share page + JSON, prompt payloads |
-| `object.value` payloads + `template.prompt` | `promptRender` | typed render handles (`src/render/generated/prompts.ts`) | `src/council/prompts.ts` |
-| Mustache text (`data/templates/`) | `mustacheTemplates` (custom) | inlined template map + its `templateProvider` (`.../templates.ts`) | every render call |
-| `template.toolcall` (with `@model`, `@effort`, `@maxTokens`) | `structuredCompletion` (custom) | Anthropic `tool_use` wrappers carrying the model id and token budget + retry/fallback ladder (`src/llm/generated/toolcalls.ts`) | orchestrator |
+| `object.value` payloads + `template.prompt` | `promptRender` (shipped) | typed render handles (`src/render/generated/prompts.ts`) | `src/council/prompts.ts` |
+| Mustache text (`data/templates/`) | `mustacheTemplates` (custom) | inlined template map + its `templateProvider` (`src/render/generated/templates.ts`) | every render call |
+| `template.toolcall` (with `@model`, `@effort`, `@maxTokens`) | `structuredCompletion` (custom) | Anthropic `tool_use` wrappers carrying the model id, effort and token budget + retry/fallback ladder (`src/llm/generated/toolcalls.ts`) | orchestrator |
 | `template.streamFrame` (a **project-local subtype**) | `sseFrames` (custom) | `CouncilFrame` discriminated union + `encodeCouncilFrame` / `toCouncilFrame` (`src/web/generated/council-frames.ts`) | orchestrator, Worker **and** React reducer |
 | Wizard instance data (`data/wizards/`) | `wizardData` (custom) | typed roster, with the text written for the model in a file of its own that the browser never loads (`src/personas/generated/`) | orchestrator + gallery |
+| model schema + `requirement.functional` ledger | `agentDocsFile`, `docsSiteFile` (shipped) | coding-agent schema & requirements pages (`docs/generated/agent/`) + browsable explorer site (`docs/generated/site/`, git-ignored build output) | coding agents (`.metaobjects/AGENTS.md`) + metaobjects.dev |
 
 The wiring is one file: [`metaobjects.config.ts`](metaobjects.config.ts). Every generator
 writes to a named **target** so `meta verify --codegen` diffs the *entire* generated
 surface — nothing escapes the gate.
 
-## The money shot — rename a field, watch the prompts fail
+## The money shot — rename one field, watch the prompts and codegen fail
 
 The whole point of a metadata spine is that the model and everything built from it
 **cannot silently drift apart**, and the part no compiler covers is the prompt text.
-The prompts are Mustache files that bind `{{question}}`. Rename that field and
-TypeScript has no idea: `tsc` never reads a `.mustache` file, so it stays green while every
-prompt would render an empty question. The template gate is what catches it.
+Both the wizard user prompt (`data/templates/wizards/user.mustache`) and the Clerk's verdict
+prompt (`data/templates/verdict/user.mustache`) bind `{{takeMarkdown}}` on `TurnLens` to show
+each earlier wizard's reply.
 
-The demo runs on the tag `drift-demo`, a kept version in which each of the ten wizards still
-had a prompt file of their own. Prove it offline, once the packages are installed:
+Prove it offline on `main`, in under five minutes:
 
 ```bash
-git clone --branch drift-demo https://github.com/metaobjectsdev/wizardsofodd.git
+git clone https://github.com/metaobjectsdev/wizardsofodd.git
 cd wizardsofodd
 npm ci
 ```
 
-Rename `question` in `metaobjects/meta-wizard-user-payload.yaml` to anything else, then run
-`npm run demo:drift`:
+Change one word in `metaobjects/meta-turn-lens.yaml` — rename `name: takeMarkdown` to
+`name: body` — then run `npm run demo:drift`:
 
 ```
-meta: [brikUser] (prompt) ERR_VAR_NOT_ON_PAYLOAD: question
-meta: [dominoUser] (prompt) ERR_VAR_NOT_ON_PAYLOAD: question
-…  (all 10 wizard prompts)
-meta: meta verify — 10 drift error(s) across 22 template(s).
-meta: meta verify — codegen drift (2 file(s) differ from a fresh regen):
-meta:   ~ src/db/generated/WizardUserPayload.ts (committed content differs from a fresh regen)
+> demo:drift
+> meta verify --templates --codegen --prompts data/templates
+
+meta: [verdictUser] (prompt) ERR_VAR_NOT_ON_PAYLOAD: takeMarkdown (data/templates/verdict/user.mustache:5)
+meta: [wizardUser] (prompt) ERR_VAR_NOT_ON_PAYLOAD: takeMarkdown (data/templates/wizards/user.mustache:8)
+meta: meta verify — 2 drift error(s) across 4 template(s).
+meta verify — 9 generated documentation page(s) are git-ignored and were not checked.
+meta: meta verify — codegen drift (3 file(s) differ from a fresh regen):
+meta:   ~ src/db/generated/TurnLens.lineage.ts (committed content differs from a fresh regen)
+meta:   ~ src/db/generated/TurnLens.ts (committed content differs from a fresh regen)
 meta:   ~ src/render/generated/prompts.ts (committed content differs from a fresh regen)
+meta: Run 'meta gen' to regenerate, then commit the result.
 ```
 
-**The ten `ERR_VAR_NOT_ON_PAYLOAD` lines are the point.** Each is a Mustache prompt that
-still binds `{{question}}` after the payload stopped having one, and `npx tsc -b` passes
-on the same tree. Run `npm run gen:db` and `tsc` does start failing, but only on the
-TypeScript call sites that build the payload; fix those and `tsc` is green again while
-`demo:drift` still reports all ten templates. The codegen lines below them are the
-stale-generated-code gate, which disappears once you regenerate. The CI workflow
-([`.github/workflows/meta-verify.yml`](.github/workflows/meta-verify.yml)) runs this same
-gate on every PR.
+(The command also prints advisory summaries for the requirement ledger and authoring lint,
+then exits non-zero because of the errors above.)
 
-On `main` the same rename gives one prompt error and the same two changed files, because all
-wizards now share one user prompt.
+### What `tsc` catches vs. what only MetaObjects catches
+
+- **`npx tsc -b` catches TypeScript call-site mismatches — and only after you regenerate.**
+  Before you run `npm run gen:db`, `tsc` compiles the old committed `.ts` files and passes
+  with zero errors. Even *after* `npm run gen:db`, `npx tsc -b` **still exits 0** for this
+  rename: `TurnLens.lineage.ts` regenerates the `WizardOutput → TurnLens` mapper to fill
+  `body`, and the prompt helper passes the `TurnLens` object straight to Mustache. (For a
+  field read or constructed directly in hand-written TypeScript, like `WizardUserPayload.question`,
+  `tsc` catches those TypeScript call sites once regenerated — and goes green again as soon
+  as you update them, even if the `.mustache` file is still broken.)
+- **`tsc` never catches prompt drift or stale generated code; `meta verify` (`npm run demo:drift`)
+  does:**
+  1. **Prompt template drift (`--templates`)** — `tsc` never reads `.mustache` files. Both
+     `verdict/user.mustache:5` and `wizards/user.mustache:8` still bind `{{takeMarkdown}}`
+     and would silently render blank prior takes in production; `meta verify` stops the build
+     with `ERR_VAR_NOT_ON_PAYLOAD`, even after `npm run gen:db`.
+  2. **Codegen drift (`--codegen`)** — `meta verify` regenerates every target into a temp
+     directory and diffs the committed tree, catching the three stale files across two targets
+     (`TurnLens.ts`, `TurnLens.lineage.ts`, `prompts.ts`) before `npm run gen:db` is run.
+  The tests notice the blank prior takes after regeneration, but only for the prompts they
+  render; `meta verify` names the template, variable and line before any regeneration.
+  (Separately, `npm run verify:db` runs `meta verify --dialect d1` to catch database schema
+  and fixed-row drift that `tsc` never sees either.)
+
+The CI workflow ([`.github/workflows/meta-verify.yml`](.github/workflows/meta-verify.yml))
+runs `npm run demo:drift`, `npm run verify:db`, `npx tsc -b`, `npm run build:web`, and
+`npm test` on every PR.
 
 > This repo *is* the demo, so the drift gate is held to its own standard: an earlier
 > version routed four generated files outside the checked directories via `../../` path
@@ -103,11 +127,16 @@ registering its own vocabulary, strict-provenance-clean (ADR-0023):
 
 - a **project-local `template.streamFrame` subtype** (the SSE envelope — MetaObjects core has
   no such concept), and
-- an Anthropic `@retryReminder` attr **added to** the core `template.toolcall` subtype, with the
-  structured fallback payload riding the registered `attr.properties` bag.
+- three attrs **added to** the core `template.toolcall` subtype: `@retryReminder` and
+  `@effort` (Anthropic-specific) plus `@model` (target model id), with the structured
+  fallback payload riding the registered `attr.properties` bag.
 
-Small custom generators (`sseFrames`, `structuredCompletion`, `wizardData`,
-`mustacheTemplates`, `lineageMappers`) implement the same `Generator` interface as the built-ins.
+Our owned and custom generators (`compositionLoaders`, `lineageMappers`, `mustacheTemplates`,
+`sseFrames`, `structuredCompletion`, `wizardData`) implement the same `Generator` interface as
+the built-ins. Every custom generator and provider extension — what it makes, why stock
+MetaObjects 1.4.0 does not cover it, its line count, and what would let us delete it — is
+documented in
+[`docs/how-metaobjects-is-used.md`](docs/how-metaobjects-is-used.md#custom-generators-and-metamodel-extensions).
 
 ## Add a wizard — one data file, one picture
 
@@ -152,7 +181,7 @@ codegen/          owned composition-loaders generator (entity, barrel and names 
 src/codegen/      custom generators + the project provider
 src/**/generated/ generated code (drift-gated; never hand-edited)
 src/             the Worker: council orchestrator, D1 layer, LLM calls, React SPA, SSR share pages
-docs/             architecture.md, adr/, how-metaobjects-is-used.md
+docs/             architecture.md, adr/, how-metaobjects-is-used.md, runbook.md, generated/agent/ (drift-gated agent pages)
 .claude/, .metaobjects/  the shipped agent-context (skills + AGENTS.md) for coding agents
 ```
 

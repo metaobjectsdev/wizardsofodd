@@ -27,8 +27,8 @@ describe("readVersion", () => {
   });
 
   it("answers 404 when the deployed assets never got a version.json", async () => {
-    // With single-page-application fallback, a missing file would otherwise be
-    // the homepage HTML with a 200 — the Worker answers before that can happen.
+    // ASSETS answers a missing file with the HTML 404 page; the Worker replaces
+    // it with its own 404 so the no-store rule still holds.
     const res = await readVersion(envWithAssets(new Response("<!doctype html>", { status: 404 })));
     expect(res.status).toBe(404);
     expect(res.headers.get("cache-control")).toBe("no-store");

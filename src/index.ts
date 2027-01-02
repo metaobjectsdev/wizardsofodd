@@ -6,7 +6,7 @@ import { GUILD } from "./personas/generated/guild";
 import { search } from "./llm/web-search";
 import { verifyTurnstile } from "./middleware/turnstile";
 import { blockIp, closedState, hashIp, isBlocked } from "./spend/controls";
-import { MAX_WIZARDS_PER_COUNCIL } from "./config/council-limits";
+import { MAX_WIZARDS_PER_COUNCIL, SSE_KEEPALIVE_MS } from "./config/council-limits";
 import { admitCouncil, countTurnstileFailure, releaseReservation, type Admission, type RefusalReason } from "./spend/ledger";
 import { councilReserveMicroUsd, readLimits, type SpendLimits } from "./spend/limits";
 import { CouncilMeter } from "./spend/meter";
@@ -23,9 +23,6 @@ import { registerHealthRoutes } from "./handlers/health";
 import { registerVersionRoutes } from "./handlers/version";
 import { COUNCIL_EVENTS, encodeCouncilFrame, type CouncilFrame } from "./web/generated/council-frames";
 import { CouncilRequestInsertSchema, type CouncilRequest } from "./db/generated/CouncilRequest";
-
-/** How often (ms) the council SSE stream sends a `: waiting` comment line during silent waits. */
-export const SSE_KEEPALIVE_MS = 5_000;
 
 export interface Env {
   ASSETS: Fetcher;
@@ -291,5 +288,13 @@ app.post("/api/council", async (c) => {
 });
 
 registerShareRoutes(app);
+
+app.notFound((c) => {
+  const isPageRequest =
+    (c.req.method === "GET" || c.req.method === "HEAD") &&
+    !c.req.path.startsWith("/api/") &&
+    !c.req.path.endsWith(".json");
+  return isPageRequest ? c.env.ASSETS.fetch(c.req.url) : c.text("404 Not Found", 404);
+});
 
 export default app;

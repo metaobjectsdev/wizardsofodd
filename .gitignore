@@ -53,5 +53,6 @@ worker-configuration.d.ts
 /.metaobjects/.gen-state/*
 !/.metaobjects/.gen-state/.hashes/
 
-# Generated documentation site (docs-site generator; rebuilt by the site deploy)
-docs/generated/
+# Generated documentation site (docs-site generator; rebuilt by the site deploy).
+# Keep docs/generated/agent/ tracked so `meta verify --codegen` checks the agent pages.
+docs/generated/site/

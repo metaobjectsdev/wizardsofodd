@@ -12,7 +12,7 @@ const PORTRAITS = import.meta.glob("/public/portraits/*.webp", {
   query: "?url",
   import: "default",
 }) as Record<string, string>;
-const ROOT_ASSETS = import.meta.glob("/public/{background.webp,styles.css}", {
+const ROOT_ASSETS = import.meta.glob("/public/{background.webp,styles.css,robots.txt,404.html}", {
   eager: true,
   query: "?url",
   import: "default",
@@ -27,6 +27,8 @@ const SENTINELS = [
   "/public/portraits/verdict-seal.webp",
   "/public/background.webp",
   "/public/styles.css",
+  "/public/robots.txt",
+  "/public/404.html",
 ];
 
 describe("public/ sentinel files (Vite emptyOutDir:false guard)", () => {

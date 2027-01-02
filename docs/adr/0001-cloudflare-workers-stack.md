@@ -2,6 +2,10 @@
 
 **Status:** Accepted
 **Date:** 2026-05-23
+**Amended:** 2027-01-02. `not_found_handling` is now `"404-page"`, so unknown
+addresses get `public/404.html` with status 404 instead of the SPA fallback to
+`index.html` described below. The Worker answers unknown share pages with the
+same page, and `run_worker_first` also lists `/version.json`.
 
 ## Context
 

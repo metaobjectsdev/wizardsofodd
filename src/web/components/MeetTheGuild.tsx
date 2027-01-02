@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { MAX_WIZARDS_PER_COUNCIL as MAX_WIZARDS } from "../../config/council-limits";
+import { MAX_WIZARDS_PER_COUNCIL as MAX_WIZARDS } from "../lib/limits";
 import { WIZARDS } from "../../personas/generated/wizards";
 
 interface Props {
