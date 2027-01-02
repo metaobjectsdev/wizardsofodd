@@ -1,7 +1,8 @@
 # The JSON body the SPA POSTs to /api/council. Both sides use the generated type,
-# and the Worker reads its question cap from question's maxLength. The Worker still
-# checks the body by hand (trimmed question, string-only wizardIds), so a malformed
-# body keeps its existing in-character 400 messages.
+# and the Worker reads its question cap from question's maxLength and its wizard
+# cap from wizardIds's validator.array max. The Worker still checks the body by
+# hand (trimmed question, string-only wizardIds), so a malformed body keeps its
+# existing in-character 400 messages.
 metadata:
   package: wizardsofodd
   children:
@@ -23,3 +24,6 @@ metadata:
               description: "The wizards the visitor chose. When none are named, the five original wizards answer."
               isArray: true
               required: false
+              children:
+                - validator.array:
+                    max: 7

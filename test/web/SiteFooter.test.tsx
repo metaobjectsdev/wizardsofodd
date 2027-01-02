@@ -37,7 +37,7 @@ describe("SiteFooter", () => {
     expect(note).toMatch(/shortened hash/i); // the IP is kept as a hash a knowing party could test
     expect(note).toMatch(/cookie/i);
     expect(note).toMatch(/Anthropic/i);
-    expect(note).toMatch(/three failed bot checks in one day/i); // the block threshold
+    expect(note).toMatch(/repeated failed bot checks in one day/i); // the block threshold
     expect(note).toMatch(/seven days/i); // the block's TTL
     expect(note).toMatch(/its own page/i); // the /c/<slug> share pages
     expect(note).toMatch(/no automatic deletion/i);

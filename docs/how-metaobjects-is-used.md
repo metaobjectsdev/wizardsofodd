@@ -13,7 +13,7 @@ code; you change the metadata and regenerate.
 Two object kinds matter (ADR-0028):
 
 - **`object.entity`** — owns data: has identity + a `source.rdb`, so it becomes a **DB table**.
-  Only `Council` and `CouncilTurn` are entities here.
+  The entities here are `Council`, `CouncilTurn`, `SpendLedger` and `Limit`.
 - **`object.value`** — a pure shape with no identity and no source: an **interface + Zod schema**,
   never a table. Everything else (`WizardOutput`, `TurnLens`, the prompt payloads, …) is a value
   object — the in-memory shapes for prompts, LLM I/O, and projections. `storage: jsonb` is a

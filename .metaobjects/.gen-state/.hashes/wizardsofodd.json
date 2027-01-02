@@ -17,7 +17,7 @@
     "sourceNode": "wizardsofodd::CouncilFramePayload"
   },
   "src/db/generated/CouncilRequest.ts": {
-    "hash": "4acf6fa87778d485f5750e035c0af7f6666f2c37273168d292df598e03e52885",
+    "hash": "68455d168710edfe042dca97d578c33f57ddd86869aff2bc114b276a081e9c01",
     "generatedBy": "entity-file",
     "sourceNode": "wizardsofodd::CouncilRequest"
   },
@@ -42,6 +42,12 @@
     "hash": "9f84e0ca945d9df7945e6a73bbc29c4be8b1ea468aec1f294c9461a2c7ee0f93",
     "generatedBy": "entity-file",
     "sourceNode": "wizardsofodd::ErrorFramePayload"
+  },
+  "src/db/generated/Limit.names.ts": "13fbd6efc6a2f21695319c93a517ed27324430c702f43bfd771b44383f293a29",
+  "src/db/generated/Limit.ts": {
+    "hash": "3ab0c931cb76e79579c10e049a901d71de211ba7a5eb41757f3f4d1047f08080",
+    "generatedBy": "entity-file",
+    "sourceNode": "wizardsofodd::Limit"
   },
   "src/db/generated/RivalLens.ts": {
     "hash": "b3a9f20175f8767654e2674d18998ecc5bb5729f4e5edf33e4b82ef0a48fd0aa",

@@ -15,7 +15,7 @@ export interface CouncilRequest {
 export const CouncilRequestInsertSchema = z.object({
   question: z.string().min(1).max(600),
   cfTurnstileToken: z.string().optional(),
-  wizardIds: z.array(z.string()).optional(),
+  wizardIds: z.array(z.string()).max(7).optional(),
 });
 
 /**

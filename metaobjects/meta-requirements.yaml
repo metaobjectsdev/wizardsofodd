@@ -53,13 +53,13 @@ metadata:
               notes: "Proven by test/wizards.test.ts 'the original five are defaultEnabled'; test/web/useWizardSelection.test.tsx 'seeds from defaultEnabled when no localStorage'."
           - requirement.functional:
               name: SevenSeats
-              title: "Seven seats at most"
+              title: "Seats at the table"
               level: 5
               status: live
-              statement: "At most seven wizards answer one question"
-              counterexample: "A request for eight wizards that is answered"
+              statement: "At most a fixed number of wizards answer one question"
+              counterexample: "A request for more wizards than the table seats that is answered"
               implementedBy: ["wizardsofodd::CouncilRequest.wizardIds"]
-              notes: "Proven by test/spend-guard.test.ts 'refuses more wizards than the configured maximum'; test/web/useWizardSelection.test.tsx 'never seats more than the server allows, by toggling or from storage'."
+              notes: "The number is declared on CouncilRequest.wizardIds in metaobjects/meta-council-request.yaml. Proven by test/spend-guard.test.ts 'refuses more wizards than CouncilRequest.wizardIds allows'; test/web/useWizardSelection.test.tsx 'never seats more than the server allows, by toggling or from storage'."
     - requirement.functional:
         name: CouncilAnswer
         description: "What a visitor gets back: each wizard's own view, then the Clerk's verdict on all of them."
@@ -183,10 +183,10 @@ metadata:
               title: "Storage is down"
               level: 4
               status: live
-              statement: "When the site cannot reach its records or its switches, no question is answered"
+              statement: "When the site cannot reach its records or its switches, or a limit is missing or unusable, no question is answered"
               counterexample: "A question that is answered, and paid for, while the limits cannot be checked"
-              implementedBy: ["wizardsofodd::SpendLedger"]
-              notes: "No test proves this. docs/architecture.md (Graceful degradation) states it, and the checks in src/index.ts end the request on an error. test/spend-guard.test.ts 'stops when a charge cannot be recorded' covers only a failure after a council has begun."
+              implementedBy: ["wizardsofodd::SpendLedger", "wizardsofodd::Limit"]
+              notes: "The limits live in rows/Limit.yaml. Proven by test/spend-guard.test.ts 'refuses questions with the closed-Guild message when a limit row is missing', 'treats a row whose %s disagrees with what the code enforces as missing', 'fails closed and reports a health fault when the database cannot be read', and 'stops when a charge cannot be recorded'."
     - requirement.functional:
         name: WebSearch
         description: "How the wizards come by their sources, and what they do without them."
@@ -243,32 +243,32 @@ metadata:
         children:
           - requirement.functional:
               name: PerVisitor
-              title: "Five a day for a visitor"
+              title: "Daily limit for a visitor"
               level: 5
               status: live
-              statement: "A visitor gets five questions a day"
-              counterexample: "A sixth question on the same day that is answered"
+              statement: "A visitor gets only a fixed number of questions a day"
+              counterexample: "A question over that number on the same day that is answered"
               description: "A visitor is one browser, recognised by its cookie. A day runs from midnight to midnight UTC."
-              implementedBy: ["wizardsofodd::SpendLedger.councils", "wizardsofodd::Council.visitorId"]
-              notes: "Proven by test/council-endpoint.test.ts 'tracks the same visitor across requests via the minted cookie'; test/council-endpoint.test.ts 'returns 429 once the per-visitor daily limit is exhausted'."
+              implementedBy: ["wizardsofodd::SpendLedger.councils", "wizardsofodd::Council.visitorId", "wizardsofodd::Limit.max"]
+              notes: "The number is questionsPerVisitor in rows/Limit.yaml. Proven by test/council-endpoint.test.ts 'tracks the same visitor across requests via the minted cookie'; test/council-endpoint.test.ts 'returns 429 once the per-visitor daily limit is exhausted'; test/spend-guard.test.ts 'questionsPerVisitor: 5th passes, 6th is refused'."
           - requirement.functional:
               name: PerAddress
-              title: "Five a day for an address"
+              title: "Daily limit for an address"
               level: 5
               status: live
-              statement: "One internet address gets five questions a day, whoever asks"
-              counterexample: "A visitor who clears the cookie and asks a sixth question from the same address"
-              implementedBy: ["wizardsofodd::SpendLedger.councils", "wizardsofodd::Council.ipHash"]
-              notes: "Proven by test/council-endpoint.test.ts 'returns 429 once the per-IP daily limit is exhausted'."
+              statement: "One internet address gets only a fixed number of questions a day, whoever asks"
+              counterexample: "A visitor who clears the cookie and gets an answer over that number from the same address on the same day"
+              implementedBy: ["wizardsofodd::SpendLedger.councils", "wizardsofodd::Council.ipHash", "wizardsofodd::Limit.max"]
+              notes: "The number is questionsPerAddress in rows/Limit.yaml. Proven by test/council-endpoint.test.ts 'returns 429 once the per-IP daily limit is exhausted'; test/spend-guard.test.ts 'questionsPerAddress: 5th passes, 6th is refused'."
           - requirement.functional:
               name: WholeSite
-              title: "Thirty a day for the site"
+              title: "Daily limit for the site"
               level: 5
               status: live
-              statement: "The whole site answers thirty questions a day"
-              counterexample: "A thirty-first question on one day that is answered"
-              implementedBy: ["wizardsofodd::SpendLedger.councils"]
-              notes: "The number 30 is in wrangler.jsonc. test/spend-guard.test.ts 'lets no extra question past the %s in a burst' (case: global count) proves that the limit holds, with a limit of three; no test checks the number."
+              statement: "The whole site answers only a fixed number of questions a day"
+              counterexample: "A question over that number on one day that is answered"
+              implementedBy: ["wizardsofodd::SpendLedger.councils", "wizardsofodd::Limit.max"]
+              notes: "The number is questionsPerDay in rows/Limit.yaml. Proven by test/spend-guard.test.ts 'questionsPerDay: 30th passes, 31st is refused' and 'lets no extra question past the %s in a burst' (case: global count)."
           - requirement.functional:
               name: NoSlippingThrough
               title: "No slipping through together"
@@ -276,8 +276,8 @@ metadata:
               status: live
               statement: "Questions sent at the same moment cannot pass a limit together"
               counterexample: "Twelve questions at once of which more get through than the limit allows"
-              implementedBy: ["wizardsofodd::SpendLedger"]
-              notes: "Proven by test/spend-guard.test.ts 'lets no extra question past the %s in a burst'; test/spend-guard.test.ts 'refuses a burst from one source at its dollar cap'."
+              implementedBy: ["wizardsofodd::SpendLedger", "wizardsofodd::Limit"]
+              notes: "Proven by test/spend-guard.test.ts 'lets no extra question past the %s in a burst'; test/spend-guard.test.ts 'refuses a burst from one source at its dollar cap'; test/spend-guard.test.ts 'checks every limit in ONE database statement on admission'."
           - requirement.functional:
               name: ReasonGiven
               title: "The reason is given"
@@ -285,8 +285,8 @@ metadata:
               status: live
               statement: "A refused visitor reads in the Guild's own words why the question was refused"
               counterexample: "A refused visitor who sees only an error number"
-              implementedBy: ["wizardsofodd::CouncilRequest"]
-              notes: "Proven by test/council-endpoint.test.ts 'returns 429 once the per-IP daily limit is exhausted'; test/web/useCouncilStream.test.tsx 'shows the API's own refusal message for a 429, not the HTTP status'."
+              implementedBy: ["wizardsofodd::CouncilRequest", "wizardsofodd::Limit"]
+              notes: "Proven by test/council-endpoint.test.ts 'returns 429 once the per-IP daily limit is exhausted'; test/spend-guard.test.ts 'enforces the updated value and message when a Limit row changes'; test/web/useCouncilStream.test.tsx 'shows the API's own refusal message for a 429, not the HTTP status'."
     - requirement.functional:
         name: SpendingCaps
         description: "How much money answers may cost, and what stops the site before it costs more."
@@ -298,41 +298,41 @@ metadata:
         children:
           - requirement.functional:
               name: DailyCap
-              title: "Two dollars a day"
+              title: "Daily spending cap"
               level: 5
               status: live
-              statement: "The site spends at most two dollars a day on answers"
-              counterexample: "A question that is answered after two dollars were spent that day"
-              implementedBy: ["wizardsofodd::SpendLedger.spentMicroUsd", "wizardsofodd::SpendLedger.reservedMicroUsd"]
-              notes: "Proven by test/spend-guard.test.ts 'stops spending at the daily limit, before any LLM call'; test/spend-guard.test.ts 'never passes the daily limit, whatever is asked'."
+              statement: "The site spends no more than its daily spending cap on answers"
+              counterexample: "A question that is answered after the day's spending cap is reached"
+              implementedBy: ["wizardsofodd::SpendLedger.spentMicroUsd", "wizardsofodd::SpendLedger.reservedMicroUsd", "wizardsofodd::Limit.max"]
+              notes: "The cap is moneyPerDay in rows/Limit.yaml. Proven by test/spend-guard.test.ts 'stops spending at the daily limit, before any LLM call'; test/spend-guard.test.ts 'never passes the daily limit, whatever is asked'; test/spend-guard.test.ts 'moneyPerDay: exact daily cap passes, 1 micro-USD over is refused'."
           - requirement.functional:
               name: MonthlyCap
-              title: "Twenty dollars a month"
+              title: "Monthly spending cap"
               level: 5
               status: live
-              statement: "The site spends at most twenty dollars a month on answers"
-              counterexample: "A quiet day on which questions are answered after the month's twenty dollars are gone"
-              implementedBy: ["wizardsofodd::SpendLedger.spentMicroUsd", "wizardsofodd::SpendLedger.reservedMicroUsd"]
-              notes: "Proven by test/spend-guard.test.ts 'counts earlier days of the month, but not a dead council's old reservation'."
+              statement: "The site spends no more than its monthly spending cap on answers"
+              counterexample: "A quiet day on which questions are answered after the month's spending cap is gone"
+              implementedBy: ["wizardsofodd::SpendLedger.spentMicroUsd", "wizardsofodd::SpendLedger.reservedMicroUsd", "wizardsofodd::Limit.max"]
+              notes: "The cap is moneyPerMonth in rows/Limit.yaml. Proven by test/spend-guard.test.ts 'counts earlier days of the month, but not a dead council's old reservation'; test/spend-guard.test.ts 'moneyPerMonth: exact monthly cap passes, 1 micro-USD over is refused and shows moneyPerMonth message'."
           - requirement.functional:
               name: SourceCap
-              title: "Sixty cents a day for one source"
+              title: "Daily cap for one source"
               level: 5
               status: live
-              statement: "A visitor or address that has used sixty cents in a day waits until midnight UTC"
-              counterexample: "One address that uses up the whole day's money"
-              description: "The council under way may finish its current call, so the sixty cents can be passed by a little."
-              implementedBy: ["wizardsofodd::SpendLedger.spentMicroUsd"]
-              notes: "Proven for an address by test/spend-guard.test.ts 'refuses a source at its cap until UTC midnight, without blocking its address'. No test proves it for a visitor's cookie."
+              statement: "A visitor or address that has reached its daily spending cap waits until midnight UTC"
+              counterexample: "One address or visitor that uses up the whole day's money"
+              description: "The council under way may finish its current call, so the cap can be passed by a little."
+              implementedBy: ["wizardsofodd::SpendLedger.spentMicroUsd", "wizardsofodd::Limit.max"]
+              notes: "The caps are moneyPerVisitor and moneyPerAddress in rows/Limit.yaml. Proven for an address by test/spend-guard.test.ts 'refuses a source at its cap until UTC midnight, without blocking its address' and 'moneyPerAddress: 1 micro-USD below cap passes, at cap is refused'; proven for a visitor by 'moneyPerVisitor: 1 micro-USD below cap passes, at cap is refused'."
           - requirement.functional:
               name: BurstStop
               title: "Automatic stop"
               level: 5
               status: live
-              statement: "When more than 75 cents are spent within an hour, the site closes itself until midnight UTC"
+              statement: "When spending within an hour passes the hourly burst cap, the site closes itself until midnight UTC"
               counterexample: "A sudden rush that spends the whole day's money within the hour"
-              implementedBy: ["wizardsofodd::Council.costMicroUsd"]
-              notes: "Proven by test/spend-guard.test.ts 'trips the site when the last hour passes the burst cap, ignoring older spend'. No test proves that the site opens again at midnight."
+              implementedBy: ["wizardsofodd::Council.costMicroUsd", "wizardsofodd::Limit.max"]
+              notes: "The cap is moneyPerHour in rows/Limit.yaml. Proven by test/spend-guard.test.ts 'trips the site when the last hour passes the burst cap, ignoring older spend'; test/spend-guard.test.ts 'moneyPerHour: at burst cap does not trip, 1 micro-USD over trips'. No test proves that the site opens again at midnight."
           - requirement.functional:
               name: OffSwitch
               title: "The off switch"
@@ -342,16 +342,16 @@ metadata:
               counterexample: "A runaway cost that can only be stopped by deploying"
               description: "The switch can take about a minute to reach every place the site runs."
               implementedBy: ["wizardsofodd::CouncilRequest"]
-              notes: "Proven by test/spend-guard.test.ts 'is killed while the switch is on, and the site refuses questions'; test/spend-guard.test.ts 'stops a council in flight when the operator closes the site'."
+              notes: "Proven by test/spend-guard.test.ts 'is killed while the switch is on, and the site refuses questions'; test/spend-guard.test.ts 'stops a council in flight when the operator closes the site'; test/spend-guard.test.ts 'still honors the emergency stop when the database cannot be read'."
           - requirement.functional:
               name: SpendWarning
               title: "Early warning"
               level: 5
               status: live
-              statement: "The spending check raises the alarm at fifty cents a day or ten dollars a month and never states an amount"
+              statement: "The spending check raises the alarm at the daily or monthly warning level and never states an amount"
               counterexample: "Spending that reaches a cap before anyone is warned"
-              implementedBy: ["wizardsofodd::SpendLedger.spentMicroUsd"]
-              notes: "Proven by test/spend-guard.test.ts 'is %s at $%d today and $%d earlier this month'."
+              implementedBy: ["wizardsofodd::SpendLedger.spentMicroUsd", "wizardsofodd::Limit.warnAt"]
+              notes: "The warning levels are warnAt on moneyPerDay and moneyPerMonth in rows/Limit.yaml. Proven by test/spend-guard.test.ts 'is %s at $%d today and $%d earlier this month'; test/spend-guard.test.ts 'keeps the site open when warnAt is missing, while /api/health/spend reports a fault'."
           - requirement.functional:
               name: VisitorLeaves
               title: "The visitor leaves"
@@ -394,10 +394,10 @@ metadata:
               title: "Blocked for a week"
               level: 5
               status: live
-              statement: "An address that fails the bot check three times in a day is refused for seven days"
-              counterexample: "A script that keeps trying after its third failed check"
-              implementedBy: ["wizardsofodd::SpendLedger.turnstileFailures"]
-              notes: "Proven by test/spend-guard.test.ts 'blocks an address for a week after its third failed Turnstile check'; test/spend-guard.test.ts 'refuses a blocked address before Turnstile is checked'."
+              statement: "An address that reaches the daily limit of failed bot checks is refused for seven days"
+              counterexample: "A script that keeps trying after reaching that limit"
+              implementedBy: ["wizardsofodd::SpendLedger.turnstileFailures", "wizardsofodd::Limit.max"]
+              notes: "The limit is turnstileFailuresPerAddress in rows/Limit.yaml. Proven by test/spend-guard.test.ts 'blocks an address for a week after its third failed Turnstile check'; test/spend-guard.test.ts 'turnstileFailuresPerAddress: 2nd failure does not block, 3rd blocks'; test/spend-guard.test.ts 'refuses a blocked address before Turnstile is checked'."
     - requirement.functional:
         name: SharingAndPrivacy
         description: "What others see when a council is shared, and what stays hidden about the person who asked."
