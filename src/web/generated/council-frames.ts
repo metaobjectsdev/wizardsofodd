@@ -11,16 +11,18 @@ import type { CouncilFramePayload } from "../../db/generated/CouncilFramePayload
 import type { DoneFramePayload } from "../../db/generated/DoneFramePayload";
 import type { ErrorFramePayload } from "../../db/generated/ErrorFramePayload";
 import type { VerdictFramePayload } from "../../db/generated/VerdictFramePayload";
+import type { WizardDeltaFramePayload } from "../../db/generated/WizardDeltaFramePayload";
 import type { WizardFramePayload } from "../../db/generated/WizardFramePayload";
 
-export type CouncilFrameEventName = "council" | "done" | "error" | "verdict" | "wizard";
+export type CouncilFrameEventName = "council" | "done" | "error" | "verdict" | "wizard" | "wizard_delta";
 
 export type CouncilFrame =
   | { event: "council"; data: CouncilFramePayload }
   | { event: "done"; data: DoneFramePayload }
   | { event: "error"; data: ErrorFramePayload }
   | { event: "verdict"; data: VerdictFramePayload }
-  | { event: "wizard"; data: WizardFramePayload };
+  | { event: "wizard"; data: WizardFramePayload }
+  | { event: "wizard_delta"; data: WizardDeltaFramePayload };
 
 /** The frame (or frames) for the given event name(s). */
 export type CouncilFrameOf<E extends CouncilFrameEventName> = Extract<CouncilFrame, { event: E }>;
@@ -31,6 +33,7 @@ export const COUNCIL_EVENTS = {
   error: "error",
   verdict: "verdict",
   wizard: "wizard",
+  wizard_delta: "wizard_delta",
 } as const satisfies Record<CouncilFrameEventName, CouncilFrameEventName>;
 
 const DECLARED_EVENTS: ReadonlySet<string> = new Set(Object.values(COUNCIL_EVENTS));

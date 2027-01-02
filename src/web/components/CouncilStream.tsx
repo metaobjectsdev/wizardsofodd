@@ -1,6 +1,7 @@
-import { useEffect, useRef } from "react";
-import { STREAM_STATUS, type StreamState } from "../hooks/useCouncilStream";
-import { WizardCard } from "./WizardCard";
+import { useEffect, useRef, useState } from "react";
+import { STREAM_STATUS, type StreamState, type WizardTurn } from "../hooks/useCouncilStream";
+import { COUNCIL_EVENTS } from "../generated/council-frames";
+import { StreamingWizardCard, WizardCard } from "./WizardCard";
 import { VerdictCard } from "./VerdictCard";
 import { portraitSrc, onPortraitError } from "./portrait";
 import { WIZARDS } from "../../personas/generated/wizards";
@@ -13,12 +14,48 @@ interface Props {
   roster?: readonly string[];
 }
 
+function formatTurnAnnouncement(turn: WizardTurn): string {
+  if (turn.kind === COUNCIL_EVENTS.error) {
+    return `${turn.wizardName}: ${turn.reason}`;
+  }
+  const pct = Math.round(turn.take.confidence * 100);
+  return `${turn.wizardName}, ${turn.take.stance}, ${pct}% sure. ${turn.take.oneLineSummary} ${turn.take.takeMarkdown}`;
+}
+
 export function CouncilStream({ state, question, roster }: Props) {
   const sectionRef = useRef<HTMLElement>(null);
   const streaming = state.status === STREAM_STATUS.streaming;
 
-  // Bring the debate into view when it starts: the form sits below a tall
-  // gallery, so without this the first take can land off screen.
+  // Remember which wizards streamed live words so their finished card replaces
+  // the streaming card in place without re-running the entry bounce animation.
+  const streamedIdsRef = useRef<Set<string>>(new Set());
+  if (state.slug === null) {
+    streamedIdsRef.current.clear();
+  } else if (state.draft) {
+    streamedIdsRef.current.add(state.draft.wizardId);
+  }
+
+  // Screen-reader polite announcer: stays completely silent during wizard_delta
+  // updates and announces each finished wizard turn (or error) once.
+  const prevTurnCountRef = useRef<number>(state.wizardTurns.length);
+  const [announcement, setAnnouncement] = useState("");
+  useEffect(() => {
+    const count = state.wizardTurns.length;
+    if (count === 0) {
+      prevTurnCountRef.current = 0;
+      setAnnouncement("");
+      return;
+    }
+    if (count > prevTurnCountRef.current) {
+      const latest = state.wizardTurns[count - 1];
+      if (latest) setAnnouncement(formatTurnAnnouncement(latest));
+    }
+    prevTurnCountRef.current = count;
+  }, [state.wizardTurns]);
+
+  // Bring the debate into view ONCE when it starts: the form sits below a tall
+  // gallery, so without this the first take can land off screen. Never re-runs
+  // as words or turns arrive, so the reader's scroll position is preserved.
   useEffect(() => {
     if (streaming) sectionRef.current?.scrollIntoView?.({ block: "start" });
   }, [streaming]);
@@ -27,14 +64,23 @@ export function CouncilStream({ state, question, roster }: Props) {
   const nameOf = (id: string) => WIZARDS.find((w) => w.id === id)?.name ?? id;
 
   // The Worker answers in guild order, so the first wizard still to speak is
-  // the one thinking now.
+  // the one thinking now (unless they are already streaming words in `draft`).
   const spoken = new Set(state.wizardTurns.map((t) => t.wizardId));
-  const pending = streaming && roster ? WIZARDS.filter((w) => roster.includes(w.id) && !spoken.has(w.id)) : [];
-  const [thinking, ...waiting] = pending;
-  const clerkAtWork = streaming && state.verdict === null && pending.length === 0 && state.wizardTurns.length > 0;
+  const activeId = state.draft?.wizardId ?? null;
+  const pending =
+    streaming && roster
+      ? WIZARDS.filter((w) => roster.includes(w.id) && !spoken.has(w.id) && w.id !== activeId)
+      : [];
+  const thinking = activeId === null ? pending[0] : undefined;
+  const waiting = activeId === null ? pending.slice(1) : pending;
+  const clerkAtWork =
+    streaming && state.verdict === null && activeId === null && pending.length === 0 && state.wizardTurns.length > 0;
 
   return (
     <section className={`council${streaming ? " council-live" : ""}`} aria-label="The Guild speaks" ref={sectionRef}>
+      <div className="sr-only" aria-live="polite" aria-atomic="true">
+        {announcement}
+      </div>
       {question ? (
         <div className="question-block">
           <h2>The question</h2>
@@ -51,8 +97,14 @@ export function CouncilStream({ state, question, roster }: Props) {
       ) : null}
 
       {state.wizardTurns.map((turn, i) => (
-        <WizardCard key={`r0-${turn.wizardId}-${i}`} turn={turn} />
+        <WizardCard
+          key={`r0-${turn.wizardId}-${i}`}
+          turn={turn}
+          settled={streamedIdsRef.current.has(turn.wizardId)}
+        />
       ))}
+
+      {state.draft ? <StreamingWizardCard draft={state.draft} /> : null}
 
       {thinking ? (
         <article className="card card-thinking" aria-label={`${thinking.name} is thinking`}>
@@ -89,7 +141,16 @@ export function CouncilStream({ state, question, roster }: Props) {
       {state.verdict ? <VerdictCard verdict={state.verdict} nameOf={nameOf} turns={state.wizardTurns} /> : null}
 
       {state.status === STREAM_STATUS.error ? (
-        <article className="card card-stream-error"><p>{state.errorMessage}</p></article>
+        <article className="card card-stream-error">
+          <div className="body">
+            <p>{state.errorMessage}</p>
+            {state.slug ? (
+              <p className="saved-council-link">
+                <a href={`/c/${state.slug}`}>View the saved council</a>
+              </p>
+            ) : null}
+          </div>
+        </article>
       ) : null}
     </section>
   );

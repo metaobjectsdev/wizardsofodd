@@ -2,7 +2,10 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { renderHook, act } from "@testing-library/react";
 import { useCouncilStream } from "../../src/web/hooks/useCouncilStream";
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
 
 function mockEmptyStream() {
   const body = new ReadableStream<Uint8Array>({ start(c) { c.close(); } });
@@ -66,5 +69,228 @@ describe("useCouncilStream.start", () => {
     const { result } = renderHook(() => useCouncilStream());
     await act(async () => { await result.current.start("q?", "tok"); });
     expect(result.current.state.errorMessage).toBe("The tower went dark: Council failed: HTTP 502");
+  });
+
+  it("clears an unfinished draft and surfaces a stream error when EOF arrives without done", async () => {
+    const wire =
+      'event: council\ndata: {"id":"abc12xyz"}\n\n' +
+      'event: wizard_delta\ndata: {"wizardId":"grumbel","wizardName":"Grumbel","delta":"half-written"}\n\n';
+    const body = new ReadableStream<Uint8Array>({
+      start(c) { c.enqueue(new TextEncoder().encode(wire)); c.close(); },
+    });
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url === "/api/council") {
+        return new Response(body, { status: 200, headers: { "content-type": "text/event-stream" } });
+      }
+      // Saved council exists but has no verdict yet.
+      return new Response(
+        JSON.stringify({ council: { id: "abc12xyz", question: "q?", status: "partial", createdAt: 1 }, turns: [] }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    });
+    const { result } = renderHook(() => useCouncilStream());
+    await act(async () => { await result.current.start("q?", "tok"); });
+    expect(result.current.state.status).toBe("error");
+    expect(result.current.state.slug).toBe("abc12xyz");
+    expect(result.current.state.draft).toBeNull();
+    expect(result.current.state.wizardTurns).toEqual([]);
+    expect(result.current.state.errorMessage).toMatch(/connection ended/i);
+    // Checked saved council once; NEVER posted a second council.
+    expect(fetchSpy.mock.calls.map(([u]) => String(u))).toEqual(["/api/council", "/c/abc12xyz.json"]);
+  });
+
+  it("stays alive through a 60-second silent verdict when ': waiting' arrives every 5 seconds", async () => {
+    vi.useFakeTimers();
+    const enc = new TextEncoder();
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async () => {
+      const body = new ReadableStream<Uint8Array>({
+        start(c) {
+          c.enqueue(enc.encode('event: council\ndata: {"id":"abc12xyz"}\n\n'));
+          c.enqueue(
+            enc.encode(
+              'event: wizard\ndata: {"wizardId":"grumbel","wizardName":"Grumbel","take":{"stance":"supports","takeMarkdown":"hi","oneLineSummary":"hi","confidence":0.8,"keyClaims":["a"]}}\n\n',
+            ),
+          );
+          let elapsed = 0;
+          const iv = setInterval(() => {
+            elapsed += 5_000;
+            if (elapsed < 60_000) {
+              c.enqueue(enc.encode(": waiting\n\n"));
+            } else {
+              clearInterval(iv);
+              c.enqueue(
+                enc.encode(
+                  'event: verdict\ndata: {"verdict":{"stance":"yes","confidence":0.85,"takeMarkdown":"Agreed.","dissents":[],"evidenceQuality":"strong"}}\n\n',
+                ),
+              );
+              c.enqueue(enc.encode('event: done\ndata: {"ok":true}\n\n'));
+              c.close();
+            }
+          }, 5_000);
+        },
+      });
+      return new Response(body, { status: 200, headers: { "content-type": "text/event-stream" } });
+    });
+
+    const { result } = renderHook(() => useCouncilStream());
+    let done!: Promise<void>;
+    act(() => {
+      done = result.current.start("q?", "tok");
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(60_000);
+      await done;
+    });
+
+    expect(result.current.state.status).toBe("complete");
+    expect(result.current.state.verdict?.takeMarkdown).toBe("Agreed.");
+    expect(result.current.state.wizardTurns).toHaveLength(1);
+    expect(fetchSpy.mock.calls.map(([u]) => String(u))).toEqual(["/api/council"]);
+  });
+
+  it("recovers the saved verdict on a cut connection without starting a second council", async () => {
+    const wire =
+      'event: council\ndata: {"id":"abc12xyz"}\n\n' +
+      'event: wizard\ndata: {"wizardId":"grumbel","wizardName":"Grumbel","take":{"stance":"supports","takeMarkdown":"hi","oneLineSummary":"hi","confidence":0.8,"keyClaims":["a"]}}\n\n';
+    const body = new ReadableStream<Uint8Array>({
+      start(c) { c.enqueue(new TextEncoder().encode(wire)); c.close(); },
+    });
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url === "/api/council") {
+        return new Response(body, { status: 200, headers: { "content-type": "text/event-stream" } });
+      }
+      return new Response(
+        JSON.stringify({
+          council: {
+            id: "abc12xyz",
+            question: "q?",
+            status: "complete",
+            verdictStance: "yes",
+            verdictConfidence: 0.9,
+            verdictMarkdown: "Recovered verdict.",
+            verdictEvidenceQuality: "strong",
+            dissents: [],
+            verdictAgreements: ["All agree."],
+            verdictSplits: null,
+            verdictVerifyNote: "Verify.",
+            createdAt: 1,
+            completedAt: 2,
+          },
+          turns: [
+            {
+              wizardId: "grumbel",
+              wizardName: "Grumbel",
+              kind: "wizard",
+              stance: "supports",
+              takeMarkdown: "hi",
+              oneLineSummary: "hi",
+              confidence: 0.8,
+              keyClaims: ["a"],
+              citations: null,
+            },
+          ],
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    });
+
+    const { result } = renderHook(() => useCouncilStream());
+    await act(async () => { await result.current.start("q?", "tok"); });
+
+    expect(result.current.state.status).toBe("complete");
+    expect(result.current.state.slug).toBe("abc12xyz");
+    expect(result.current.state.verdict?.takeMarkdown).toBe("Recovered verdict.");
+    expect(result.current.state.verdict?.agreements).toEqual(["All agree."]);
+    expect(result.current.state.wizardTurns).toHaveLength(1);
+    expect(fetchSpy.mock.calls.map(([u]) => String(u))).toEqual(["/api/council", "/c/abc12xyz.json"]);
+  });
+
+  it("stops waiting after 20 seconds of silence and recovers the saved verdict (never a second council)", async () => {
+    vi.useFakeTimers();
+    const enc = new TextEncoder();
+    let streamAborted = false;
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url === "/api/council") {
+        init?.signal?.addEventListener("abort", () => { streamAborted = true; });
+        const body = new ReadableStream<Uint8Array>({
+          start(c) {
+            c.enqueue(enc.encode('event: council\ndata: {"id":"silent99"}\n\n'));
+            // Complete silence afterwards — not even ': waiting'.
+          },
+        });
+        return new Response(body, { status: 200, headers: { "content-type": "text/event-stream" } });
+      }
+      return new Response(
+        JSON.stringify({
+          council: {
+            id: "silent99",
+            question: "q?",
+            status: "complete",
+            verdictStance: "no",
+            verdictConfidence: 0.7,
+            verdictMarkdown: "Saved despite silence.",
+            verdictEvidenceQuality: "thin",
+            dissents: [],
+            createdAt: 1,
+            completedAt: 2,
+          },
+          turns: [],
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    });
+
+    const { result } = renderHook(() => useCouncilStream());
+    let done!: Promise<void>;
+    act(() => {
+      done = result.current.start("q?", "tok");
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(20_000);
+      await done;
+    });
+
+    expect(streamAborted).toBe(true);
+    expect(result.current.state.status).toBe("complete");
+    expect(result.current.state.verdict?.takeMarkdown).toBe("Saved despite silence.");
+    expect(fetchSpy.mock.calls.map(([u]) => String(u))).toEqual(["/api/council", "/c/silent99.json"]);
+  });
+
+  it("reports what happened and keeps the slug for linking when a silent connection has no saved verdict", async () => {
+    vi.useFakeTimers();
+    const enc = new TextEncoder();
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url === "/api/council") {
+        const body = new ReadableStream<Uint8Array>({
+          start(c) {
+            c.enqueue(enc.encode('event: council\ndata: {"id":"silent88"}\n\n'));
+          },
+        });
+        return new Response(body, { status: 200, headers: { "content-type": "text/event-stream" } });
+      }
+      return new Response(
+        JSON.stringify({ council: { id: "silent88", question: "q?", status: "partial", createdAt: 1 }, turns: [] }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    });
+
+    const { result } = renderHook(() => useCouncilStream());
+    let done!: Promise<void>;
+    act(() => {
+      done = result.current.start("q?", "tok");
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(20_000);
+      await done;
+    });
+
+    expect(result.current.state.status).toBe("error");
+    expect(result.current.state.slug).toBe("silent88");
+    expect(result.current.state.errorMessage).toMatch(/quiet/i);
+    expect(fetchSpy.mock.calls.map(([u]) => String(u))).toEqual(["/api/council", "/c/silent88.json"]);
   });
 });

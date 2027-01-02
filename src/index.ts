@@ -23,6 +23,9 @@ import { registerVersionRoutes } from "./handlers/version";
 import { COUNCIL_EVENTS, encodeCouncilFrame, type CouncilFrame } from "./web/generated/council-frames";
 import { CouncilRequestInsertSchema, type CouncilRequest } from "./db/generated/CouncilRequest";
 
+/** How often (ms) the council SSE stream sends a `: waiting` comment line during silent waits. */
+export const SSE_KEEPALIVE_MS = 5_000;
+
 export interface Env {
   ASSETS: Fetcher;
   RATE_LIMIT: KVNamespace;
@@ -183,13 +186,36 @@ app.post("/api/council", async (c) => {
   const budget = new CouncilMeter(c.env, db, slug, admission, limits);
 
   const encoder = new TextEncoder();
-  let clientGone = false;
+  const keepaliveBytes = encoder.encode(": waiting\n\n");
+  let clientGone = c.req.raw.signal.aborted;
+  const onAbort = () => {
+    clientGone = true;
+  };
+  c.req.raw.signal.addEventListener("abort", onAbort, { once: true });
   const run = async (controller: ReadableStreamDefaultController<Uint8Array>) => {
+    let lastWriteAt = Date.now();
+    const enqueue = (bytes: Uint8Array) => {
+      if (clientGone) return;
+      try {
+        controller.enqueue(bytes);
+        lastWriteAt = Date.now();
+      } catch {
+        clientGone = true;
+      }
+    };
     // Every frame on the wire is a generated CouncilFrame (metaobjects/sse-frames/).
     const send = (frame: CouncilFrame) => {
-      if (!clientGone) controller.enqueue(encoder.encode(encodeCouncilFrame(frame)));
+      enqueue(encoder.encode(encodeCouncilFrame(frame)));
     };
     send({ event: COUNCIL_EVENTS.council, data: { id: slug } });
+    // Send an SSE comment line (`: waiting`) every ~5s while waiting on search,
+    // a wizard, or the Clerk's verdict so proxies and the page know the stream is alive.
+    const keepalive = setInterval(() => {
+      if (clientGone) return;
+      if (Date.now() - lastWriteAt >= SSE_KEEPALIVE_MS) {
+        enqueue(keepaliveBytes);
+      }
+    }, SSE_KEEPALIVE_MS);
     try {
       const searchClient = (q: string) => search({
         query: q,
@@ -200,17 +226,19 @@ app.post("/api/council", async (c) => {
       });
       let ordinal = 0;
       for await (const frame of convene({ question, apiKey, search: searchClient, wizards: roster, budget })) {
-        // Persist first, then forward the same frame to the client.
+        // Persist finished turns and verdict first, then forward the same frame
+        // to the client. `wizard_delta` frames are transient and never stored.
         if (frame.event === COUNCIL_EVENTS.wizard) {
           await recordWizardTurn(db, slug, { ordinal: ++ordinal, ...frame.data });
         } else if (frame.event === COUNCIL_EVENTS.error) {
           await recordErrorTurn(db, slug, { ordinal: ++ordinal, ...frame.data });
-        } else {
+        } else if (frame.event === COUNCIL_EVENTS.verdict) {
           await finalizeCouncil(db, slug, frame.data.verdict);
         }
         send(frame);
-        // Nobody is listening any more: stop paying for answers.
-        if (clientGone) {
+        // Nobody is listening any more: let the current wizard call finish and
+        // book its real tokens, then stop before paying for further answers.
+        if (clientGone && frame.event !== COUNCIL_EVENTS.wizard_delta) {
           await setCouncilError(db, slug);
           break;
         }
@@ -227,11 +255,19 @@ app.post("/api/council", async (c) => {
         data: { wizardId: "_stream", wizardName: "The Guild", reason: "The tower went dark unexpectedly." },
       });
     } finally {
+      clearInterval(keepalive);
+      c.req.raw.signal.removeEventListener("abort", onAbort);
       // If this fails the reservation stays held until the day ends, which errs
       // on the side of spending less.
       await budget.close().catch((err: unknown) => console.error("[spend] could not release a reservation", err));
       send({ event: COUNCIL_EVENTS.done, data: { ok: true } });
-      if (!clientGone) controller.close();
+      if (!clientGone) {
+        try {
+          controller.close();
+        } catch {
+          clientGone = true;
+        }
+      }
     }
   };
   const stream = new ReadableStream<Uint8Array>({

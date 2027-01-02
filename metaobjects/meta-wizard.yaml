@@ -40,7 +40,7 @@ metadata:
               required: true
           - field.boolean:
               name: usesSearch
-              description: "Marks the wizard whose way of thinking is to cite web sources. Every wizard is given the sources."
+              description: "Marks a wizard whose way of thinking requires web sources; this wizard waits for the search to finish before speaking. Other wizards start immediately and receive the sources once the search has finished."
               required: true
           - field.int:
               name: order

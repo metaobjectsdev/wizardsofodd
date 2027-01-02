@@ -107,6 +107,11 @@
     "generatedBy": "entity-file",
     "sourceNode": "wizardsofodd::Wizard"
   },
+  "src/db/generated/WizardDeltaFramePayload.ts": {
+    "hash": "ed11de6a6065fc3d07c87025cde97b27ebb3f03f4385030b51c18f498d1391e9",
+    "generatedBy": "entity-file",
+    "sourceNode": "wizardsofodd::WizardDeltaFramePayload"
+  },
   "src/db/generated/WizardFramePayload.ts": {
     "hash": "c0c8b997ea22f5aed00655fc51a9349e97f34364cf28a617935aca27ad390170",
     "generatedBy": "entity-file",
@@ -127,5 +132,5 @@
     "generatedBy": "entity-file",
     "sourceNode": "wizardsofodd::WizardUserPayload"
   },
-  "src/web/generated/council-frames.ts": "f4598f4c9311afe7d9fbc179e797020b190651e1593356989e766be2838df3d8"
+  "src/web/generated/council-frames.ts": "41161d484c7b474488ddd78d94a73886df6f65145d7fdde3b242ade604c2e875"
 }

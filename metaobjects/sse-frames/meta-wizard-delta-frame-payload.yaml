@@ -1,0 +1,19 @@
+# Carried by the SSE `wizard_delta` event. The naming fields match
+# WizardFramePayload so the page can open the wizard's card on the first piece.
+metadata:
+  package: wizardsofodd
+  children:
+    - object.value:
+        name: WizardDeltaFramePayload
+        description: "One piece of a wizard's answer as it is being written, together with the wizard's id and name, before the finished answer is checked."
+        children:
+          - field.string:
+              name: wizardId
+              extends: Wizard.id
+          - field.string:
+              name: wizardName
+              extends: Wizard.name
+          - field.string:
+              name: delta
+              description: "The next piece of the wizard's takeMarkdown text, to append to what has arrived so far."
+              required: true

@@ -97,7 +97,7 @@ export default defineConfig({
     // its own `target` internally (it emits to exactly one home).
     mustacheTemplates(), // → render target (templates.ts)
     wizardData(), // → personas target (wizards.ts, guild.ts)
-    structuredCompletion(), // → llm target (toolcalls.ts)
+    structuredCompletion({ streaming: ["emitWizardTake"] }), // → llm target (toolcalls.ts)
     sseFrames(), // → web target (council-frames.ts)
     // Field-lineage mappers (→ default target, <Target>.lineage.ts): the copies
     // between an object and the objects whose fields `extends` it. Listed

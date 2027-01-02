@@ -5,6 +5,7 @@ import { GUILD } from "../personas/generated/guild";
 import type { Wizard } from "../db/generated/Wizard";
 import { EvidenceGradeEnum, GuildVerdictEnum } from "../db/generated/enums";
 import type { VerdictOutput } from "../db/generated/VerdictOutput";
+import { WizardOutput } from "../db/generated/WizardOutput";
 import {
   buildWizardSystem,
   buildWizardMessages,
@@ -13,7 +14,7 @@ import {
   fullName,
   type PriorTurn,
 } from "./prompts";
-import { callEmitWizardTake, callEmitVerdict } from "../llm/generated/toolcalls";
+import { streamEmitWizardTake, callEmitVerdict } from "../llm/generated/toolcalls";
 import { COUNCIL_EVENTS, type CouncilFrameOf } from "../web/generated/council-frames";
 
 /**
@@ -21,48 +22,56 @@ import { COUNCIL_EVENTS, type CouncilFrameOf } from "../web/generated/council-fr
  * from metaobjects/sse-frames/), so the Worker forwards them to the wire as-is.
  * The Worker adds the `council` frame before and the `done` frame after.
  */
-export type CouncilEvent = CouncilFrameOf<"wizard" | "error" | "verdict">;
+export type CouncilEvent = CouncilFrameOf<"wizard" | "wizard_delta" | "error" | "verdict">;
 
 /** Optional per-question search. Should never throw — return [] on failure. */
 export type SearchFn = (query: string) => Promise<SearchResult[]>;
 
 export interface ConveneParams {
   question: string;
-  /** Anthropic API key forwarded to `completeStructured`. */
+  /** Anthropic API key forwarded to the generated toolcall wrappers. */
   apiKey: string;
   /**
    * The wizards at the table, in speaking order. Defaults to the whole GUILD;
    * the Worker passes the visitor's choice, tests pass a few.
    */
   wizards?: readonly Wizard[];
-  /** Optional. When provided, the orchestrator pre-fetches sources ONCE and shares them with ALL wizards. */
+  /**
+   * Optional. When provided, the orchestrator starts ONE background search for
+   * the question. Wizards marked `usesSearch: true` wait for it before speaking;
+   * all other wizards start immediately and receive the sources once settled.
+   */
   search?: SearchFn;
   /** When provided, is asked before every LLM call and told what each one cost. */
   budget?: CouncilBudget;
-  /** Test seam — forwarded to `completeStructured`. */
+  /** Test seam — forwarded to the LLM client. */
   fetchImpl?: typeof fetch;
+  /** Test seam — per-chunk idle timeout forwarded to streaming wizard calls. */
+  chunkTimeoutMs?: number;
 }
 
 export async function* convene(params: ConveneParams): AsyncGenerator<CouncilEvent> {
-  const { question, search, apiKey, fetchImpl, budget } = params;
+  const { question, search, apiKey, fetchImpl, budget, chunkTimeoutMs } = params;
   const onUsage = budget && budget.onUsage.bind(budget);
   let outOfBudget = false;
   const wizards = params.wizards ?? GUILD;
   const prior: PriorTurn[] = [];
 
-  // Run search ONCE before the loop; share the same results with every wizard.
-  // Cost-efficient: one network call, all wizards benefit. Lorekeeper's persona
-  // instructions mandate citing; others may cite if their technique benefits.
-  // Defensive try/catch — SearchFn should never throw, but if it does, the council
-  // still proceeds with empty sources rather than failing outright.
-  let sources: readonly SearchResult[] = [];
-  if (search) {
-    try {
-      sources = await search(question);
-    } catch {
-      sources = [];
-    }
-  }
+  // Start ONE search in the background so non-search wizards can begin
+  // immediately without waiting for network search latency. Any wizard whose
+  // own data sets `usesSearch: true` (The Lorekeeper) awaits this promise
+  // before speaking; other wizards receive the sources automatically once it
+  // settles. Defensive catch — SearchFn should never throw, and never causes
+  // an unhandled rejection if it does.
+  let settledSources: readonly SearchResult[] | null = null;
+  const searchPromise: Promise<readonly SearchResult[]> | null = search
+    ? Promise.resolve()
+        .then(() => search(question))
+        .then(
+          (res) => (settledSources = res),
+          () => (settledSources = []),
+        )
+    : null;
 
   for (const wizard of wizards) {
     if (budget && !(await budget.mayCall())) {
@@ -70,6 +79,8 @@ export async function* convene(params: ConveneParams): AsyncGenerator<CouncilEve
       break;
     }
     const name = fullName(wizard);
+    const wizardSources: readonly SearchResult[] =
+      wizard.usesSearch && searchPromise ? await searchPromise : (settledSources ?? []);
     try {
       // Wrap the per-wizard system prompt as a cache_control: ephemeral block.
       // Anthropic caches by exact byte-equal content with a 5-min TTL — so within
@@ -85,9 +96,29 @@ export async function* convene(params: ConveneParams): AsyncGenerator<CouncilEve
         { type: "text", text: buildWizardSystem(wizard, wizards), cache_control: { type: "ephemeral" } },
       ];
 
-      const take = await callEmitWizardTake({
-        apiKey, fetchImpl, onUsage, system: wizardSystem, messages: buildWizardMessages(question, prior, sources),
-      });
+      let take: WizardOutput | null = null;
+      for await (const step of streamEmitWizardTake({
+        apiKey,
+        fetchImpl,
+        onUsage,
+        ...(chunkTimeoutMs !== undefined ? { chunkTimeoutMs } : {}),
+        system: wizardSystem,
+        messages: buildWizardMessages(question, prior, wizardSources),
+        streamField: WizardOutput.takeMarkdown.name,
+      })) {
+        if (step.type === "delta") {
+          yield {
+            event: COUNCIL_EVENTS.wizard_delta,
+            data: { wizardId: wizard.id, wizardName: name, delta: step.delta },
+          };
+        } else {
+          take = step.value;
+        }
+      }
+      if (take === null) {
+        throw new Error("streamEmitWizardTake finished without a validated result");
+      }
+      // Only a validated finished reply is kept in `prior` and emitted as `wizard`.
       prior.push({ persona: wizard, take });
       yield { event: COUNCIL_EVENTS.wizard, data: { wizardId: wizard.id, wizardName: name, take } };
     } catch {

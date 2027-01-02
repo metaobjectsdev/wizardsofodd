@@ -1,0 +1,8 @@
+metadata:
+  package: wizardsofodd
+  children:
+    - template.streamFrame:
+        name: wizardDeltaFrame
+        description: "One piece of a wizard's answer as the model writes it, sent before the finished answer is checked and kept."
+        eventName: wizard_delta
+        payloadRef: WizardDeltaFramePayload

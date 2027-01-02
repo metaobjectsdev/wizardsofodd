@@ -18,6 +18,7 @@ export * from "./VerdictOutput";
 export * from "./VerdictSystemPayload";
 export * from "./VerdictUserPayload";
 export * from "./Wizard";
+export * from "./WizardDeltaFramePayload";
 export * from "./WizardFramePayload";
 export * from "./WizardOutput";
 export * from "./WizardSystemPayload";
