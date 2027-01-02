@@ -1,7 +1,9 @@
 import { SELF, env } from "cloudflare:test";
 import { describe, it, expect, afterEach, vi } from "vitest";
 import { eq } from "drizzle-orm";
-import worker, { SSE_KEEPALIVE_MS, type Env } from "../src/index";
+import * as workerModule from "../src/index";
+import worker, { type Env } from "../src/index";
+import { SSE_KEEPALIVE_MS } from "../src/config/council-limits";
 import { getDb, schema } from "../src/db/client";
 import { hashIp } from "../src/spend/controls";
 import { anthropicSseToolResponse } from "./helpers/anthropic-sse";
@@ -573,5 +575,9 @@ describe("POST /api/council persistence (Phase A)", () => {
     expect(turns[0]!.citations).toEqual([
       { title: "Real Source", url: "https://real.example/doc", snippet: "grounded" },
     ]);
+  });
+
+  it("exports only default from the Worker entry module so plain workerd starts cleanly", () => {
+    expect(Object.keys(workerModule)).toEqual(["default"]);
   });
 });
