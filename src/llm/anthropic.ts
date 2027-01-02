@@ -462,7 +462,7 @@ export async function* streamStructured<T>(
         break;
       }
 
-      buffer += decoder.decode(readResult.value, { stream: true }).replace(/\r\n/g, "\n");
+      buffer = (buffer + decoder.decode(readResult.value, { stream: true })).replace(/\r\n/g, "\n");
       let sep: number;
       while ((sep = buffer.indexOf("\n\n")) !== -1) {
         const block = buffer.slice(0, sep);
@@ -475,8 +475,7 @@ export async function* streamStructured<T>(
     }
 
     // Flush trailing UTF-8 bytes and any final SSE block without trailing \n\n.
-    const tail = decoder.decode().replace(/\r\n/g, "\n");
-    if (tail.length > 0) buffer += tail;
+    buffer += decoder.decode();
     if (buffer.trim().length > 0) {
       const textDelta = processBlock(buffer);
       if (textDelta.length > 0) {

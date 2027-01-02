@@ -52,6 +52,17 @@ describe("parseSseStream", () => {
     expect(frames).toHaveLength(2);
   });
 
+  it("splits frames when a CRLF line ending straddles two chunks", async () => {
+    const frames = await collect(streamFrom([
+      'event: council\r\ndata: {"id":"abc"}\r\n\r',
+      '\nevent: done\r\ndata: {"ok":true}\r\n\r\n',
+    ]));
+    expect(frames).toEqual([
+      { event: "council", data: { id: "abc" } },
+      { event: "done", data: { ok: true } },
+    ]);
+  });
+
   it("ignores trailing whitespace-only data", async () => {
     const frames = await collect(streamFrom(['event: council\ndata: {"id":"abc"}\n\n   \n\n']));
     expect(frames).toHaveLength(1);

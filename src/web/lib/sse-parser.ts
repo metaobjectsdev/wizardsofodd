@@ -64,7 +64,7 @@ export async function* parseSseStream(
         readerDone = true;
         break;
       }
-      buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, "\n");
+      buffer = (buffer + decoder.decode(value, { stream: true })).replace(/\r\n/g, "\n");
       // SSE frames are separated by a blank line ("\n\n").
       let sep: number;
       while ((sep = buffer.indexOf("\n\n")) !== -1) {
@@ -74,8 +74,7 @@ export async function* parseSseStream(
         if (frame !== null) yield frame;
       }
     }
-    const tail = decoder.decode().replace(/\r\n/g, "\n");
-    if (tail.length > 0) buffer += tail;
+    buffer += decoder.decode();
     // Drain any trailing block (some servers don't end with \n\n).
     if (buffer.trim().length > 0) {
       const frame = parseFrame(buffer);
