@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { convene, type CouncilEvent } from "../src/council/orchestrator";
 import { GUILD } from "../src/personas/generated/guild";
 import type { WizardOutput } from "../src/db/generated/WizardOutput";
+import { anthropicSseToolResponse } from "./helpers/anthropic-sse";
 
 const VALID_TAKE: WizardOutput = {
   stance: "supports",
@@ -39,6 +40,16 @@ function r(body: unknown): Response {
   }) as unknown as Response;
 }
 
+function respond(body: { stream?: boolean; tools: Array<{ name: string }> }, valid: boolean): Response {
+  const toolName = body.tools[0]!.name;
+  if (body.stream) {
+    return valid
+      ? anthropicSseToolResponse(toolName, VALID_TAKE)
+      : anthropicSseToolResponse(toolName, null, { omitToolUse: true });
+  }
+  return r(valid ? (toolName === "emit_wizard_take" ? VALID_TAKE_RESPONSE : VALID_VERDICT_RESPONSE) : INVALID_RESPONSE);
+}
+
 describe("structured outputs — retry/fallback contract", () => {
   it("wizard malformed → retries once → succeeds → emits wizard event with take", async () => {
     let wizardCalls = 0;
@@ -47,10 +58,9 @@ describe("structured outputs — retry/fallback contract", () => {
       const toolName = body.tools[0].name as string;
       if (toolName === "emit_wizard_take") {
         wizardCalls += 1;
-        if (wizardCalls === 1) return r(INVALID_RESPONSE);  // first fails
-        return r(VALID_TAKE_RESPONSE);                       // retry succeeds
+        return respond(body, wizardCalls !== 1);
       }
-      return r(VALID_VERDICT_RESPONSE);
+      return respond(body, true);
     };
 
     const events: CouncilEvent[] = [];
@@ -76,8 +86,8 @@ describe("structured outputs — retry/fallback contract", () => {
     const fetchImpl: typeof fetch = async (_url, init) => {
       const body = JSON.parse(((init?.body ?? "{}") as string));
       const toolName = body.tools[0].name as string;
-      if (toolName === "emit_wizard_take") return r(INVALID_RESPONSE);
-      return r(VALID_VERDICT_RESPONSE);
+      if (toolName === "emit_wizard_take") return respond(body, false);
+      return respond(body, true);
     };
 
     const events: CouncilEvent[] = [];
@@ -105,9 +115,9 @@ describe("structured outputs — retry/fallback contract", () => {
     const fetchImpl: typeof fetch = async (_url, init) => {
       const body = JSON.parse(((init?.body ?? "{}") as string));
       const toolName = body.tools[0].name as string;
-      if (toolName === "emit_wizard_take") return r(VALID_TAKE_RESPONSE);
+      if (toolName === "emit_wizard_take") return respond(body, true);
       verdictCalls += 1;
-      return r(INVALID_RESPONSE);  // every verdict call fails
+      return respond(body, false);  // every verdict call fails
     };
 
     const events: CouncilEvent[] = [];
@@ -140,7 +150,7 @@ describe("structured outputs — model and token budget come from the metadata",
       const body = JSON.parse(((init?.body ?? "{}") as string));
       const tool = body.tools[0].name as string;
       sent.push({ tool, model: body.model, maxTokens: body.max_tokens });
-      return r(tool === "emit_wizard_take" ? VALID_TAKE_RESPONSE : VALID_VERDICT_RESPONSE);
+      return respond(body, true);
     };
     for await (const _e of convene({
       question: "q?",

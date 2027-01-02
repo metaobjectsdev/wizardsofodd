@@ -34,7 +34,7 @@ describe("encodeCouncilFrame", () => {
 describe("isCouncilFrameEvent", () => {
   it("accepts every declared event name", () => {
     // The eventName of each template.streamFrame under metaobjects/sse-frames/.
-    for (const name of ["council", "wizard", "error", "verdict", "done"]) {
+    for (const name of ["council", "wizard", "wizard_delta", "error", "verdict", "done"]) {
       expect(isCouncilFrameEvent(name)).toBe(true);
     }
   });

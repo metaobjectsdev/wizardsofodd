@@ -79,6 +79,15 @@ metadata:
               implementedBy: ["wizardsofodd::WizardOutput", "wizardsofodd::emitWizardTake", "wizardsofodd::wizardFrame"]
               notes: "Proven by test/structured-output.test.ts 'wizard malformed → retries once → succeeds → emits wizard event with take'; test/web/WizardCard.test.tsx 'renders wizard name + stance + confidence'; test/web/WizardCard.test.tsx 'leads with the one-line summary and marks the card with its stance'; test/web/WizardCard.test.tsx 'renders key claims as <li>'."
           - requirement.functional:
+              name: WordsAsWritten
+              title: "Words appear as written"
+              level: 4
+              status: live
+              statement: "Each wizard's words appear on the page as the model writes them, then the checked full answer replaces them (or clears them on failure)"
+              counterexample: "A visitor who sees nothing until a wizard finishes, or who keeps unvalidated streamed text after a failure"
+              implementedBy: ["wizardsofodd::wizardDeltaFrame", "wizardsofodd::WizardDeltaFramePayload"]
+              notes: "Proven by test/orchestrator.test.ts, test/council-endpoint.test.ts, test/web/useCouncilStream.test.ts, and test/web/CouncilStream.test.tsx streaming tests."
+          - requirement.functional:
               name: OwnWayOfThinking
               title: "Each wizard thinks differently"
               level: 4
@@ -189,13 +198,13 @@ metadata:
         children:
           - requirement.functional:
               name: OneSharedSearch
-              title: "One search for everyone"
+              title: "One shared background search"
               level: 4
               status: live
-              statement: "The question is searched once, and every wizard gets the same sources"
-              counterexample: "A search for each wizard, or sources only one wizard sees"
-              implementedBy: ["wizardsofodd::SourceLens", "wizardsofodd::WizardUserPayload"]
-              notes: "Proven by test/orchestrator.test.ts 'calls searchClient exactly ONCE before the loop and shares results with ALL wizards'; test/prompts.test.ts 'wizard messages include a Sources block when sources are provided'."
+              statement: "The question is searched once in the background; any wizard marked usesSearch waits for it, and every wizard starting after it finishes gets the same sources"
+              counterexample: "A search for each wizard, or a usesSearch wizard that starts before the search finishes"
+              implementedBy: ["wizardsofodd::SourceLens", "wizardsofodd::WizardUserPayload", "wizardsofodd::Wizard"]
+              notes: "Proven by test/orchestrator.test.ts background-search tests; test/prompts.test.ts 'wizard messages include a Sources block when sources are provided'."
           - requirement.functional:
               name: SearchMissing
               title: "Search is missing"

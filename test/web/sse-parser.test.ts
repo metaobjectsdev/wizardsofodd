@@ -1,5 +1,7 @@
-import { describe, it, expect } from "vitest";
-import { parseSseStream, type RawCouncilFrame } from "../../src/web/lib/sse-parser";
+import { describe, it, expect, vi, afterEach } from "vitest";
+import { parseSseStream, SseIdleTimeoutError, type RawCouncilFrame } from "../../src/web/lib/sse-parser";
+
+afterEach(() => vi.useRealTimers());
 
 function streamFrom(chunks: string[]): ReadableStream<Uint8Array> {
   const encoder = new TextEncoder();
@@ -50,8 +52,81 @@ describe("parseSseStream", () => {
     expect(frames).toHaveLength(2);
   });
 
+  it("splits frames when a CRLF line ending straddles two chunks", async () => {
+    const frames = await collect(streamFrom([
+      'event: council\r\ndata: {"id":"abc"}\r\n\r',
+      '\nevent: done\r\ndata: {"ok":true}\r\n\r\n',
+    ]));
+    expect(frames).toEqual([
+      { event: "council", data: { id: "abc" } },
+      { event: "done", data: { ok: true } },
+    ]);
+  });
+
   it("ignores trailing whitespace-only data", async () => {
     const frames = await collect(streamFrom(['event: council\ndata: {"id":"abc"}\n\n   \n\n']));
     expect(frames).toHaveLength(1);
+  });
+
+  it("ignores ': waiting' comment lines as frames while treating them as signs of life", async () => {
+    vi.useFakeTimers();
+    const enc = new TextEncoder();
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(enc.encode('event: council\ndata: {"id":"abc"}\n\n'));
+        let ticks = 0;
+        const iv = setInterval(() => {
+          ticks += 1;
+          if (ticks <= 12) {
+            controller.enqueue(enc.encode(": waiting\n\n"));
+          } else {
+            clearInterval(iv);
+            controller.enqueue(enc.encode('event: done\ndata: {"ok":true}\n\n'));
+            controller.close();
+          }
+        }, 5_000);
+      },
+    });
+
+    const frames: RawCouncilFrame[] = [];
+    const run = (async () => {
+      for await (const f of parseSseStream(stream, { idleTimeoutMs: 20_000 })) {
+        frames.push(f);
+      }
+    })();
+
+    await vi.advanceTimersByTimeAsync(65_000);
+    await run;
+    expect(frames).toEqual([
+      { event: "council", data: { id: "abc" } },
+      { event: "done", data: { ok: true } },
+    ]);
+  });
+
+  it("throws SseIdleTimeoutError when nothing arrives within idleTimeoutMs", async () => {
+    vi.useFakeTimers();
+    const enc = new TextEncoder();
+    let onTimeoutCalled = false;
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(enc.encode('event: council\ndata: {"id":"abc"}\n\n'));
+        // Never sends anything else.
+      },
+    });
+
+    const frames: RawCouncilFrame[] = [];
+    const run = (async () => {
+      for await (const f of parseSseStream(stream, {
+        idleTimeoutMs: 20_000,
+        onIdleTimeout: () => { onTimeoutCalled = true; },
+      })) {
+        frames.push(f);
+      }
+    })();
+    const rejection = expect(run).rejects.toThrow(SseIdleTimeoutError);
+    await vi.advanceTimersByTimeAsync(20_000);
+    await rejection;
+    expect(frames).toHaveLength(1);
+    expect(onTimeoutCalled).toBe(true);
   });
 });

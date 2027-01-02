@@ -272,6 +272,22 @@ button[aria-busy="true"] {
   box-shadow: 0 3px 10px rgba(0, 0, 0, 0.5);
 }
 .card-wizard .portrait { animation: pop .55s .08s cubic-bezier(.2, 1.5, .4, 1) both; }
+/* A card that already streamed words in place replaces its draft without bouncing again. */
+.card-settled, .card-settled .portrait { animation: none; }
+/* Live streaming card: matches WizardCard's dimensions so replacing it never jumps. */
+.card-streaming { border-left-color: var(--accent); overflow-anchor: auto; }
+.stance-speaking { color: var(--accent-warm); border-style: dashed; }
+.card-streaming .take-live { position: relative; min-height: 3.2em; }
+.card-streaming .take { display: inline; }
+.streaming-caret {
+  display: inline-block; width: 0.45em; height: 1em; margin-left: 0.2em;
+  vertical-align: text-bottom; background: var(--accent-warm); border-radius: 1px;
+  animation: caret-blink 1s ease-in-out infinite;
+}
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+}
 .card .body { flex: 1 1 auto; min-width: 0; }
 /* card interior: a single stacked-prose body (React component class names) */
 .card header {
@@ -428,6 +444,7 @@ button[aria-busy="true"] {
 
 .card-error, .card-stream-error { font-style: italic; color: var(--ink-soft); border-left-color: var(--lean-silent); }
 .card-error h2 { font-style: normal; }
+.card-stream-error .saved-council-link { margin-top: .45rem; font-style: normal; }
 
 /* After the verdict: share it, or ask again. */
 .share-affordance {
@@ -452,6 +469,7 @@ button[aria-busy="true"] {
   .card-wizard .portrait, .card-error .portrait { float: left; width: 68px; height: 68px; margin: 0 .85rem .3rem 0; }
   .card-wizard header, .card-error header { min-height: 72px; align-content: center; margin: 0; }
   .card-wizard .summary { clear: left; padding-top: .35rem; }
+  .card-streaming .take-live { clear: left; padding-top: .35rem; }
   .card-error .reason { clear: left; padding-top: .35rem; }
   .card-verdict { padding: 0 1.05rem 1.2rem; }
   .leanings { gap: .9rem .2rem; }
@@ -491,11 +509,16 @@ button[aria-busy="true"] {
   35% { opacity: 1; transform: translate(var(--fly)) scale(1.2) rotate(40deg); }
   100% { opacity: 0; transform: translate(var(--fly)) scale(0) rotate(90deg); }
 }
+@keyframes caret-blink {
+  0%, 100% { opacity: .2; }
+  50% { opacity: .9; }
+}
 /* Nothing moves for a visitor who asked for stillness; the sparks stay hidden. */
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   *, *::before, *::after { animation: none !important; transition: none !important; }
   .sparks { display: none; }
+  .streaming-caret { opacity: .7; }
 }
 
 /* ───── Meet the Guild preview (bottom of page, hidden once a question is asked) ───── */

@@ -12,7 +12,7 @@
 // they propagate, so the caller can surface an honest failure instead of a
 // fabricated result.
 
-import { completeStructured, MalformedToolCallError, type AnthropicMessage, type SystemBlock, type UsageHook } from "../anthropic";
+import { completeStructured, streamStructured, MalformedToolCallError, type AnthropicMessage, type StreamStructuredEvent, type SystemBlock, type UsageHook } from "../anthropic";
 import { VerdictOutputInsertSchema, type VerdictOutput } from "../../db/generated/VerdictOutput";
 import { WizardOutputInsertSchema, type WizardOutput } from "../../db/generated/WizardOutput";
 
@@ -43,6 +43,19 @@ function pickOptional(p: ToolcallParams): Pick<ToolcallParams, "fetchImpl" | "on
   const o: Pick<ToolcallParams, "fetchImpl" | "onUsage"> = {};
   if (p.fetchImpl !== undefined) o.fetchImpl = p.fetchImpl;
   if (p.onUsage !== undefined) o.onUsage = p.onUsage;
+  return o;
+}
+
+export interface StreamToolcallParams<T> extends ToolcallParams {
+  streamField: Extract<keyof T, string>;
+  chunkTimeoutMs?: number;
+}
+
+function pickStreamOptional<T>(
+  p: StreamToolcallParams<T>,
+): Pick<StreamToolcallParams<T>, "fetchImpl" | "onUsage" | "chunkTimeoutMs"> {
+  const o: Pick<StreamToolcallParams<T>, "fetchImpl" | "onUsage" | "chunkTimeoutMs"> = pickOptional(p);
+  if (p.chunkTimeoutMs !== undefined) o.chunkTimeoutMs = p.chunkTimeoutMs;
   return o;
 }
 
@@ -129,5 +142,59 @@ export async function callEmitWizardTake(p: ToolcallParams): Promise<WizardOutpu
         maxTokens: EMIT_WIZARD_TAKE_MAX_TOKENS,
         ...optional,
       });
+  }
+}
+
+export async function* streamEmitWizardTake(p: StreamToolcallParams<WizardOutput>): AsyncGenerator<StreamStructuredEvent<WizardOutput>> {
+  const optional = pickOptional(p);
+  const streamOptional = pickStreamOptional(p);
+  let emittedDelta = false;
+  try {
+    for await (const ev of streamStructured<WizardOutput>({
+      apiKey: p.apiKey,
+      system: p.system,
+      messages: p.messages,
+      toolName: "emit_wizard_take",
+      toolSchema: WizardOutputInsertSchema,
+      model: EMIT_WIZARD_TAKE_MODEL,
+      maxTokens: EMIT_WIZARD_TAKE_MAX_TOKENS,
+      streamField: p.streamField,
+      ...streamOptional,
+    })) {
+      if (ev.type === "delta") emittedDelta = true;
+      yield ev;
+    }
+    return;
+  } catch (err) {
+    // Only a MALFORMED model response earns a reminder-retry. Transport/stream
+    // errors propagate without a second call. When attempt 1 already streamed
+    // deltas, retry non-streaming so attempt 2 never appends onto attempt 1's
+    // unvalidated draft; the finished result (or error) replaces/clears it.
+    if (!(err instanceof MalformedToolCallError)) throw err;
+    if (emittedDelta) {
+      const value = await completeStructured<WizardOutput>({
+        apiKey: p.apiKey,
+        system: withReminder(p.system, EMIT_WIZARD_TAKE_REMINDER),
+        messages: p.messages,
+        toolName: "emit_wizard_take",
+        toolSchema: WizardOutputInsertSchema,
+        model: EMIT_WIZARD_TAKE_MODEL,
+        maxTokens: EMIT_WIZARD_TAKE_MAX_TOKENS,
+        ...optional,
+      });
+      yield { type: "result", value };
+    } else {
+      yield* streamStructured<WizardOutput>({
+        apiKey: p.apiKey,
+        system: withReminder(p.system, EMIT_WIZARD_TAKE_REMINDER),
+        messages: p.messages,
+        toolName: "emit_wizard_take",
+        toolSchema: WizardOutputInsertSchema,
+        model: EMIT_WIZARD_TAKE_MODEL,
+        maxTokens: EMIT_WIZARD_TAKE_MAX_TOKENS,
+        streamField: p.streamField,
+        ...streamOptional,
+      });
+    }
   }
 }

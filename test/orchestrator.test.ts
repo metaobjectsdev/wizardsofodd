@@ -1,16 +1,17 @@
 import { describe, it, expect } from "vitest";
 import { convene, type CouncilEvent } from "../src/council/orchestrator";
-import { WIZARDS as GUILD } from "../src/personas/generated/wizards";
+import { GUILD } from "../src/personas/generated/guild";
 import type { WizardOutput } from "../src/db/generated/WizardOutput";
 import type { VerdictOutput } from "../src/db/generated/VerdictOutput";
 import type { SearchResult } from "../src/llm/web-search";
+import { anthropicSseToolResponse } from "./helpers/anthropic-sse";
 
 // ---------- shared canned tool inputs ----------
 
 // `citations` is omitted entirely — WizardOutputInsertSchema treats it as
 // optional (Zod's `.optional()` does not accept `null`). The downstream
 // orchestrator type carries `string[] | null`, so omission is correct here.
-const TAKE_INPUT = {
+const TAKE_INPUT: WizardOutput = {
   stance: "supports",
   takeMarkdown: "a wizardly take",
   oneLineSummary: "a wizardly take",
@@ -71,6 +72,7 @@ function mkFetch(opts: {
     if (decision === "fail") {
       // Malformed response: a 200 with no tool_use block → MalformedToolCallError,
       // the error that earns the one reminder-retry.
+      if (body.stream) return anthropicSseToolResponse(toolName, null, { omitToolUse: true });
       return new Response(JSON.stringify({ content: [] }), {
         status: 200,
         headers: { "content-type": "application/json" },
@@ -80,7 +82,9 @@ function mkFetch(opts: {
       // Count wizards seen so far (one tool call per wizard, in order).
       const wizardIdx = (opts.capture?.filter((c) => c.toolName === "emit_wizard_take").length ?? 1) - 1;
       const take = opts.takeFor?.(wizardIdx) ?? TAKE_INPUT;
-      return toolResponse("emit_wizard_take", take);
+      return body.stream
+        ? anthropicSseToolResponse("emit_wizard_take", take)
+        : toolResponse("emit_wizard_take", take);
     }
     return toolResponse("emit_verdict", VERDICT);
   }) as unknown as typeof fetch;
@@ -142,34 +146,96 @@ describe("convene", () => {
 });
 
 describe("convene with search", () => {
-  it("calls searchClient exactly ONCE before the loop and shares results with ALL wizards", async () => {
+  it("runs search ONCE in parallel: non-search wizards start immediately, usesSearch waits, later wizards get sources", async () => {
     const searchCalls: string[] = [];
     const fakeSources: SearchResult[] = [
       { title: "S1", url: "https://x/1", content: "snippet 1" },
       { title: "S2", url: "https://x/2", content: "snippet 2" },
     ];
-    const searchClient = async (query: string): Promise<SearchResult[]> => {
+    let resolveSearch!: (res: SearchResult[]) => void;
+    const searchDeferred = new Promise<SearchResult[]>((r) => { resolveSearch = r; });
+    const searchClient = (query: string): Promise<SearchResult[]> => {
       searchCalls.push(query);
-      return fakeSources;
+      return searchDeferred;
     };
 
     const seen: SeenCall[] = [];
-    const fetchImpl = mkFetch({ capture: seen });
+    const callOrder: string[] = [];
+    const roster = GUILD.filter((w) => ["grumbel", "vexil", "lorekeeper", "ozzimandias"].includes(w.id));
+    const fetchImpl = (async (_url: unknown, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body ?? "{}"));
+      const toolName: string = body.tools[0].name;
+      const systemRaw: string | unknown[] = body.system;
+      const systemText = typeof systemRaw === "string"
+        ? systemRaw
+        : (systemRaw as Array<{ text: string }>).map((b) => b.text).join("\n");
+      const userContent: string = body.messages[0]?.content ?? "";
+      seen.push({ toolName, systemRaw, systemText, userContent });
+      if (toolName === "emit_wizard_take") {
+        const idx = seen.filter((c) => c.toolName === "emit_wizard_take").length - 1;
+        const wiz = roster[idx]!;
+        callOrder.push(`wizard:${wiz.id}`);
+        // Resolve search while Grumbel (wizard 0) is finishing — proves Grumbel
+        // started BEFORE search settled, while Vexil, Lorekeeper, and Ozzimandias get sources.
+        if (wiz.id === "grumbel") {
+          resolveSearch(fakeSources);
+          await Promise.resolve();
+        }
+        return anthropicSseToolResponse("emit_wizard_take", TAKE_INPUT);
+      }
+      return toolResponse("emit_verdict", VERDICT);
+    }) as unknown as typeof fetch;
 
     const events: CouncilEvent[] = [];
-    for await (const ev of convene({ question: "what should I do?", apiKey: "x", fetchImpl, search: searchClient })) {
+    for await (const ev of convene({ question: "what should I do?", apiKey: "x", wizards: roster, fetchImpl, search: searchClient })) {
       events.push(ev);
     }
 
-    // searchClient is called EXACTLY ONCE (before the loop), with the user's question
+    // searchClient is called EXACTLY ONCE with the visitor's question.
     expect(searchCalls).toEqual(["what should I do?"]);
-    // EVERY wizard's call received the Sources block — one search, shared
+    // Speaking order is preserved exactly as chosen.
+    expect(callOrder).toEqual(["wizard:grumbel", "wizard:vexil", "wizard:lorekeeper", "wizard:ozzimandias"]);
     const wizardCalls = seen.filter((c) => c.toolName === "emit_wizard_take");
-    expect(wizardCalls).toHaveLength(GUILD.length);
-    for (const wc of wizardCalls) {
-      expect(wc.userContent).toContain("## Sources");
+    expect(wizardCalls).toHaveLength(4);
+    // Grumbel started while search was still pending; Vexil, Lorekeeper, and Ozzimandias received sources.
+    expect(wizardCalls[0]!.userContent).not.toContain("## Sources");
+    expect(wizardCalls[1]!.userContent).toContain("## Sources");
+    expect(wizardCalls[2]!.userContent).toContain("## Sources");
+    expect(wizardCalls[3]!.userContent).toContain("## Sources");
+    expect(events.filter((e) => e.event === "wizard")).toHaveLength(4);
+  });
+
+  it("blocks a usesSearch wizard (The Lorekeeper) until search settles, even when seated first", async () => {
+    const fakeSources: SearchResult[] = [{ title: "S1", url: "https://x/1", content: "snippet 1" }];
+    let searchSettled = false;
+    const searchClient = async (): Promise<SearchResult[]> => {
+      await new Promise((r) => setTimeout(r, 40));
+      searchSettled = true;
+      return fakeSources;
+    };
+    const roster = GUILD.filter((w) => ["lorekeeper", "pib"].includes(w.id));
+    const seen: SeenCall[] = [];
+    let lorekeeperSawSettled = false;
+    const fetchImpl = (async (_url: unknown, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body ?? "{}"));
+      const toolName: string = body.tools[0].name;
+      const userContent: string = body.messages[0]?.content ?? "";
+      seen.push({ toolName, systemRaw: body.system, systemText: "", userContent });
+      if (toolName === "emit_wizard_take" && seen.length === 1) {
+        lorekeeperSawSettled = searchSettled;
+      }
+      return toolName === "emit_wizard_take"
+        ? anthropicSseToolResponse("emit_wizard_take", TAKE_INPUT)
+        : toolResponse(toolName, VERDICT);
+    }) as unknown as typeof fetch;
+
+    for await (const _ev of convene({ question: "facts?", apiKey: "x", wizards: roster, fetchImpl, search: searchClient })) {
+      // drain
     }
-    expect(events.filter((e) => e.event === "wizard")).toHaveLength(GUILD.length);
+    expect(lorekeeperSawSettled).toBe(true);
+    const wizardCalls = seen.filter((c) => c.toolName === "emit_wizard_take");
+    expect(wizardCalls[0]!.userContent).toContain("## Sources");
+    expect(wizardCalls[1]!.userContent).toContain("## Sources");
   });
 
   it("does not call searchClient when one is not provided (backward compatible)", async () => {
@@ -305,3 +371,200 @@ describe("convene transport errors (not retried, not fabricated)", () => {
 });
 
 // The follow-up (clarify) feature was removed; convene is the only council flow.
+
+describe("convene streaming deltas & failed-reply isolation", () => {
+  const enc = new TextEncoder();
+  const sse = (event: string, data: unknown) => enc.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+
+  function streamToolResponse(toolName: string, json: string, opts: { omitStop?: boolean; chunkSize?: number } = {}): Response {
+    const chunkSize = opts.chunkSize ?? 6;
+    const body = new ReadableStream<Uint8Array>({
+      start(c) {
+        c.enqueue(sse("message_start", { type: "message_start", message: { usage: { input_tokens: 100, output_tokens: 1 } } }));
+        c.enqueue(sse("content_block_start", { type: "content_block_start", index: 0, content_block: { type: "tool_use", id: "t1", name: toolName, input: {} } }));
+        for (let i = 0; i < json.length; i += chunkSize) {
+          c.enqueue(sse("content_block_delta", { type: "content_block_delta", index: 0, delta: { type: "input_json_delta", partial_json: json.slice(i, i + chunkSize) } }));
+        }
+        c.enqueue(sse("content_block_stop", { type: "content_block_stop", index: 0 }));
+        if (!opts.omitStop) {
+          c.enqueue(sse("message_delta", { type: "message_delta", delta: { stop_reason: "tool_use" }, usage: { output_tokens: 50 } }));
+          c.enqueue(sse("message_stop", { type: "message_stop" }));
+        }
+        c.close();
+      },
+    });
+    return new Response(body, { status: 200, headers: { "content-type": "text/event-stream" } });
+  }
+
+  it("emits wizard_delta pieces before the validated wizard frame", async () => {
+    const roster = GUILD.slice(0, 1);
+    const fetchImpl: typeof fetch = async (_url, init) => {
+      const body = JSON.parse(String(init?.body ?? "{}"));
+      const toolName: string = body.tools[0].name;
+      if (toolName === "emit_wizard_take") {
+        return streamToolResponse("emit_wizard_take", JSON.stringify(TAKE_INPUT));
+      }
+      return toolResponse("emit_verdict", VERDICT);
+    };
+
+    const events: CouncilEvent[] = [];
+    for await (const ev of convene({ question: "q?", apiKey: "x", wizards: roster, fetchImpl })) {
+      events.push(ev);
+    }
+    const deltas = events.filter((e) => e.event === "wizard_delta");
+    expect(deltas.length).toBeGreaterThan(1);
+    const joined = deltas.map((d) => (d.event === "wizard_delta" ? d.data.delta : "")).join("");
+    expect(joined).toBe(TAKE_INPUT.takeMarkdown);
+    const firstWizardIdx = events.findIndex((e) => e.event === "wizard");
+    const lastDeltaIdx = events.map((e) => e.event).lastIndexOf("wizard_delta");
+    expect(lastDeltaIdx).toBeLessThan(firstWizardIdx);
+  });
+
+  it("never passes unvalidated streamed draft words to the next wizard or Clerk after validation fails", async () => {
+    const roster = GUILD.slice(0, 2);
+    const promptsSeen: Array<{ tool: string; user: string }> = [];
+    let wizard1Calls = 0;
+    const badDraft = { ...TAKE_INPUT, takeMarkdown: "SECRET_UNVALIDATED_DRAFT_WORDS", confidence: 42 };
+
+    const fetchImpl: typeof fetch = async (_url, init) => {
+      const body = JSON.parse(String(init?.body ?? "{}"));
+      const toolName: string = body.tools[0].name;
+      const user: string = body.messages[0]?.content ?? "";
+      promptsSeen.push({ tool: toolName, user });
+      if (toolName === "emit_wizard_take") {
+        // Wizard 1 fails both attempt 1 (streaming deltas) and attempt 2 (non-streaming retry).
+        if (wizard1Calls < 2) {
+          wizard1Calls += 1;
+          if (wizard1Calls === 1) {
+            return streamToolResponse("emit_wizard_take", JSON.stringify(badDraft));
+          }
+          return toolResponse("emit_wizard_take", badDraft);
+        }
+        return streamToolResponse("emit_wizard_take", JSON.stringify(TAKE_INPUT));
+      }
+      return toolResponse("emit_verdict", VERDICT);
+    };
+
+    const events: CouncilEvent[] = [];
+    for await (const ev of convene({ question: "q?", apiKey: "x", wizards: roster, fetchImpl })) {
+      events.push(ev);
+    }
+
+    // Wizard 1 streamed deltas, then failed validation twice -> emitted error (never wizard).
+    expect(events.some((e) => e.event === "wizard_delta" && e.data.wizardId === roster[0]!.id)).toBe(true);
+    expect(events.some((e) => e.event === "error" && e.data.wizardId === roster[0]!.id)).toBe(true);
+    expect(events.some((e) => e.event === "wizard" && e.data.wizardId === roster[0]!.id)).toBe(false);
+
+    // Neither Wizard 2 nor the Clerk ever received the failed draft words.
+    const wizard2Call = promptsSeen.filter((p) => p.tool === "emit_wizard_take")[2]!;
+    const verdictCall = promptsSeen.find((p) => p.tool === "emit_verdict")!;
+    expect(wizard2Call.user).not.toContain("SECRET_UNVALIDATED_DRAFT_WORDS");
+    expect(verdictCall.user).not.toContain("SECRET_UNVALIDATED_DRAFT_WORDS");
+  });
+
+  it("makes NO second call when a wizard stream breaks mid-flight, and continues to the next wizard", async () => {
+    const roster = GUILD.slice(0, 2);
+    let takeCalls = 0;
+    const fetchImpl: typeof fetch = async (_url, init) => {
+      const body = JSON.parse(String(init?.body ?? "{}"));
+      const toolName: string = body.tools[0].name;
+      if (toolName === "emit_wizard_take") {
+        takeCalls += 1;
+        if (takeCalls === 1) {
+          return streamToolResponse("emit_wizard_take", JSON.stringify(TAKE_INPUT), { omitStop: true });
+        }
+        return streamToolResponse("emit_wizard_take", JSON.stringify(TAKE_INPUT));
+      }
+      return toolResponse("emit_verdict", VERDICT);
+    };
+
+    const events: CouncilEvent[] = [];
+    for await (const ev of convene({ question: "q?", apiKey: "x", wizards: roster, fetchImpl })) {
+      events.push(ev);
+    }
+
+    // Exactly 1 call for wizard 1 (no retry!) + 1 call for wizard 2 = 2 take calls.
+    expect(takeCalls).toBe(2);
+    expect(events.some((e) => e.event === "error" && e.data.wizardId === roster[0]!.id)).toBe(true);
+    expect(events.some((e) => e.event === "wizard" && e.data.wizardId === roster[1]!.id)).toBe(true);
+    expect(events[events.length - 1]!.event).toBe("verdict");
+  });
+});
+
+describe("convene honest sources (citation filtering)", () => {
+  it("strips citations from a wizard that spoke before search settled, keeps Lorekeeper's real sources, and drops invented URLs beside real ones", async () => {
+    const realSources: SearchResult[] = [
+      { title: "Real Doc", url: "https://example.org", content: "grounded snippet" },
+      { title: "Footnote Two", url: "https://example.org/two", content: "second snippet" },
+    ];
+    let resolveSearch!: (res: SearchResult[]) => void;
+    const searchDeferred = new Promise<SearchResult[]>((r) => { resolveSearch = r; });
+
+    const roster = GUILD.filter((w) => ["grumbel", "lorekeeper", "ozzimandias"].includes(w.id));
+    let wizardIdx = 0;
+
+    const fetchImpl: typeof fetch = async (_url, init) => {
+      const body = JSON.parse(String(init?.body ?? "{}"));
+      const toolName: string = body.tools[0].name;
+      if (toolName === "emit_verdict") return toolResponse("emit_verdict", VERDICT);
+
+      const idx = wizardIdx++;
+      if (idx === 0) {
+        // Grumbel speaks BEFORE search settles, yet invents a citation.
+        const take: WizardOutput = {
+          ...TAKE_INPUT,
+          citations: [{ title: "Hallucinated", url: "https://example.org/made-up", snippet: "nope" }],
+        };
+        // Resolve search right as Grumbel finishes so Lorekeeper & Ozzimandias receive realSources.
+        resolveSearch(realSources);
+        await Promise.resolve();
+        return anthropicSseToolResponse("emit_wizard_take", take);
+      }
+      if (idx === 1) {
+        // Lorekeeper cites both real sources (one with trailing slash normalized via new URL().href).
+        const take: WizardOutput = {
+          ...TAKE_INPUT,
+          citations: [
+            { title: "Real Doc", url: "https://example.org/", snippet: "grounded snippet" },
+            { title: "Footnote Two", url: "https://example.org/two", snippet: "second snippet" },
+          ],
+        };
+        return anthropicSseToolResponse("emit_wizard_take", take);
+      }
+      // Ozzimandias cites one real source AND one invented URL beside it.
+      const take: WizardOutput = {
+        ...TAKE_INPUT,
+        citations: [
+          { title: "Invented", url: "https://hallucinated.invalid/page", snippet: "fake" },
+          { title: "Footnote Two", url: "https://example.org/two", snippet: "real" },
+          { title: "Not a URL", url: "not-even-a-url", snippet: "bad" },
+        ],
+      };
+      return anthropicSseToolResponse("emit_wizard_take", take);
+    };
+
+    const wizardFrames: Array<Extract<CouncilEvent, { event: "wizard" }>> = [];
+    for await (const ev of convene({
+      question: "honest sources?",
+      apiKey: "x",
+      wizards: roster,
+      search: () => searchDeferred,
+      fetchImpl,
+    })) {
+      if (ev.event === "wizard") wizardFrames.push(ev);
+    }
+
+    expect(wizardFrames).toHaveLength(3);
+    // 1) Grumbel spoke before search returned -> citations field is omitted completely.
+    expect("citations" in wizardFrames[0]!.data.take).toBe(false);
+    // 2) Lorekeeper kept both real sources (including trailing-slash URL normalization).
+    expect(wizardFrames[1]!.data.take.citations).toEqual([
+      { title: "Real Doc", url: "https://example.org/", snippet: "grounded snippet" },
+      { title: "Footnote Two", url: "https://example.org/two", snippet: "second snippet" },
+    ]);
+    // 3) Ozzimandias kept only the real source; invented & malformed addresses were dropped.
+    expect(wizardFrames[2]!.data.take.citations).toEqual([
+      { title: "Footnote Two", url: "https://example.org/two", snippet: "real" },
+    ]);
+  });
+});

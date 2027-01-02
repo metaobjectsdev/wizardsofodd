@@ -1,6 +1,7 @@
 // Custom MO codegen Generator: emits src/llm/generated/toolcalls.ts — typed
-// wrappers around `completeStructured` that bake in the try → retry-with-
-// stricter-reminder → optional-fallback ladder.
+// wrappers around `completeStructured` (and `streamStructured` for toolcalls
+// opted in via `options.streaming`) that bake in the try → retry-with-stricter-
+// reminder → optional-fallback ladder.
 //
 // Why custom: no shipped generator reads template.toolcall. The shipped LLM
 // generators (extractor, output-parser, output-prompt) work from a template.prompt's
@@ -19,11 +20,9 @@
 //   @retryReminder  reminder appended on retry when the initial call fails
 //   @fallback       (optional) canned payload returned on double-failure
 //
-// Why a new subtype (and not template.output + @toolName attr): template.output
-// requires @textRef for the renderable body, and toolcalls have no renderable
-// text — the body IS the structured output. See
-// docs/features/extending-with-providers.md § "Escalate to a new subtype" for
-// the full justification.
+// Streaming opt-in: `structuredCompletion({ streaming: ["emitWizardTake"] })`
+// emits `streamEmit<Name>` ONLY for the listed toolcall names, so no unused
+// streaming wrapper is generated.
 //
 // Demonstration value: adding a new structured tool to the council is a
 // 1-file YAML drop in metaobjects/toolcalls/ + a regen — no orchestrator
@@ -43,6 +42,15 @@ import {
 // The Anthropic-flavored attrs live on the project provider; read them through
 // the SAME constants it registers them under (no declared-vs-read drift).
 import { TEMPLATE_ATTR_RETRY_REMINDER, TEMPLATE_ATTR_FALLBACK } from "./wizardsofodd-provider";
+
+export interface StructuredCompletionOptions {
+  /**
+   * Names of `template.toolcall` nodes (e.g. `"emitWizardTake"`) for which a
+   * streaming `streamEmit<Name>` async generator should be emitted alongside
+   * `callEmit<Name>`. Only listed toolcalls get streaming wrappers.
+   */
+  readonly streaming?: readonly string[];
+}
 
 interface ToolcallSpec {
   /** PascalCase-able identifier; drives the emitted function name. */
@@ -130,7 +138,91 @@ function indentJsonAsTsLiteral(value: unknown, indent: number): string {
     .join("\n");
 }
 
-function emitToolcallFunction(spec: ToolcallSpec): string {
+function emitStreamToolcallFunction(spec: ToolcallSpec): string {
+  const stem = pascalCase(spec.name).replace(/^Emit/, "");
+  const fnName = `streamEmit${stem}`;
+  const reminderConst = `${screamingSnake(spec.name)}_REMINDER`;
+  const modelConst = `${screamingSnake(spec.name)}_MODEL`;
+  const maxTokensConst = `${screamingSnake(spec.name)}_MAX_TOKENS`;
+  const payload = spec.payloadRef;
+  const schemaImport = `${payload}InsertSchema`;
+  const hasFallback = spec.fallback !== undefined;
+  const fallbackConst = hasFallback ? `${screamingSnake(spec.name)}_FALLBACK` : null;
+
+  const retryComplete = `      const value = await completeStructured<${payload}>({
+        apiKey: p.apiKey,
+        system: withReminder(p.system, ${reminderConst}),
+        messages: p.messages,
+        toolName: ${JSON.stringify(spec.toolName)},
+        toolSchema: ${schemaImport},
+        model: ${modelConst},
+        maxTokens: ${maxTokensConst},
+        ...optional,
+      });
+      yield { type: "result", value };`;
+
+  const retryStream = `      yield* streamStructured<${payload}>({
+        apiKey: p.apiKey,
+        system: withReminder(p.system, ${reminderConst}),
+        messages: p.messages,
+        toolName: ${JSON.stringify(spec.toolName)},
+        toolSchema: ${schemaImport},
+        model: ${modelConst},
+        maxTokens: ${maxTokensConst},
+        streamField: p.streamField,
+        ...streamOptional,
+      });`;
+
+  const retryBranch = hasFallback
+    ? `    try {
+      if (emittedDelta) {
+${retryComplete}
+      } else {
+${retryStream}
+      }
+    } catch (retryErr) {
+      if (!(retryErr instanceof MalformedToolCallError)) throw retryErr;
+      yield { type: "result", value: ${fallbackConst} };
+    }`
+    : `    if (emittedDelta) {
+${retryComplete}
+    } else {
+${retryStream}
+    }`;
+
+  return `export async function* ${fnName}(p: StreamToolcallParams<${payload}>): AsyncGenerator<StreamStructuredEvent<${payload}>> {
+  const optional = pickOptional(p);
+  const streamOptional = pickStreamOptional(p);
+  let emittedDelta = false;
+  try {
+    for await (const ev of streamStructured<${payload}>({
+      apiKey: p.apiKey,
+      system: p.system,
+      messages: p.messages,
+      toolName: ${JSON.stringify(spec.toolName)},
+      toolSchema: ${schemaImport},
+      model: ${modelConst},
+      maxTokens: ${maxTokensConst},
+      streamField: p.streamField,
+      ...streamOptional,
+    })) {
+      if (ev.type === "delta") emittedDelta = true;
+      yield ev;
+    }
+    return;
+  } catch (err) {
+    // Only a MALFORMED model response earns a reminder-retry. Transport/stream
+    // errors propagate without a second call. When attempt 1 already streamed
+    // deltas, retry non-streaming so attempt 2 never appends onto attempt 1's
+    // unvalidated draft; the finished result (or error) replaces/clears it.
+    if (!(err instanceof MalformedToolCallError)) throw err;
+${retryBranch}
+  }
+}
+`;
+}
+
+function emitToolcallFunction(spec: ToolcallSpec, emitStream: boolean): string {
   const fnName = `callEmit${pascalCase(spec.name).replace(/^Emit/, "")}`;
   // Strip a leading "Emit" if the YAML name already starts that way (e.g.
   // "emitWizardTake" → callEmitWizardTake, not callEmitEmitWizardTake).
@@ -194,6 +286,8 @@ ${retryBlock}
     ? `\nconst ${fallbackConst}: ${payload} = ${indentJsonAsTsLiteral(spec.fallback, 0)};\n`
     : "";
 
+  const streamFn = emitStream ? `\n${emitStreamToolcallFunction(spec)}` : "";
+
   return `const ${modelConst} = ${JSON.stringify(spec.model)};
 const ${maxTokensConst} = ${spec.maxTokens};
 const ${reminderConst} =
@@ -202,14 +296,24 @@ ${fallbackDecl}
 export async function ${fnName}(p: ToolcallParams): Promise<${payload}> {
 ${body}
 }
-`;
+${streamFn}`;
 }
 
-export const structuredCompletion = (): Generator => ({
+export const structuredCompletion = (options: StructuredCompletionOptions = {}): Generator => ({
   name: "structured-completion",
   target: "llm",
   generate: oncePerRun((_entities, ctx): EmittedFile[] => {
     const specs = discoverToolcalls(ctx);
+    const streamingSet = new Set(options.streaming ?? []);
+    const knownNames = new Set(specs.map((s) => s.name));
+    for (const wanted of streamingSet) {
+      if (!knownNames.has(wanted)) {
+        throw new Error(
+          `structured-completion: streaming option names unknown template.toolcall "${wanted}"`,
+        );
+      }
+    }
+    const anyStreaming = streamingSet.size > 0;
 
     // Build the set of unique payload value-objects so we import each exactly
     // once. Two toolcalls referencing the same payload (unlikely but allowed)
@@ -223,7 +327,28 @@ export const structuredCompletion = (): Generator => ({
       )
       .join("\n");
 
-    const functions = specs.map(emitToolcallFunction).join("\n");
+    const functions = specs.map((s) => emitToolcallFunction(s, streamingSet.has(s.name))).join("\n");
+
+    const anthropicImports = anyStreaming
+      ? `import { completeStructured, streamStructured, MalformedToolCallError, type AnthropicMessage, type StreamStructuredEvent, type SystemBlock, type UsageHook } from "../anthropic";`
+      : `import { completeStructured, MalformedToolCallError, type AnthropicMessage, type SystemBlock, type UsageHook } from "../anthropic";`;
+
+    const streamTypes = anyStreaming
+      ? `
+export interface StreamToolcallParams<T> extends ToolcallParams {
+  streamField: Extract<keyof T, string>;
+  chunkTimeoutMs?: number;
+}
+
+function pickStreamOptional<T>(
+  p: StreamToolcallParams<T>,
+): Pick<StreamToolcallParams<T>, "fetchImpl" | "onUsage" | "chunkTimeoutMs"> {
+  const o: Pick<StreamToolcallParams<T>, "fetchImpl" | "onUsage" | "chunkTimeoutMs"> = pickOptional(p);
+  if (p.chunkTimeoutMs !== undefined) o.chunkTimeoutMs = p.chunkTimeoutMs;
+  return o;
+}
+`
+      : "";
 
     const header = `// @generated by @metaobjectsdev/codegen-ts (via structured-completion) — ${GENERATED_EDIT_NOTE}
 // AUTO-GENERATED — re-run \`npm run gen:db\`.
@@ -239,7 +364,7 @@ export const structuredCompletion = (): Generator => ({
 // they propagate, so the caller can surface an honest failure instead of a
 // fabricated result.
 
-import { completeStructured, MalformedToolCallError, type AnthropicMessage, type SystemBlock, type UsageHook } from "../anthropic";
+${anthropicImports}
 ${payloadImports}
 
 export interface ToolcallParams {
@@ -271,7 +396,7 @@ function pickOptional(p: ToolcallParams): Pick<ToolcallParams, "fetchImpl" | "on
   if (p.onUsage !== undefined) o.onUsage = p.onUsage;
   return o;
 }
-
+${streamTypes}
 `;
 
     const content = header + functions;

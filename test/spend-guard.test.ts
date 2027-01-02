@@ -9,7 +9,8 @@ import { blockIp, hashIp, isBlocked, KILL_KEY, TRIP_KEY } from "../src/spend/con
 import { admitCouncil, chargeCouncil, releaseReservation, siteSpend, type Admission } from "../src/spend/ledger";
 import { CALL_RESERVE_MICRO_USD, councilReserveMicroUsd, readLimits, type SpendLimits } from "../src/spend/limits";
 import { CouncilMeter } from "../src/spend/meter";
-import { costMicroUsd } from "../src/spend/pricing";
+import { costMicroUsd, type AnthropicUsage } from "../src/spend/pricing";
+import { anthropicSseToolResponse } from "./helpers/anthropic-sse";
 
 const { councils, spendLedgers } = schema;
 const db = getDb(env);
@@ -46,14 +47,19 @@ const ledger = async (scope: string) =>
   (await db.select().from(spendLedgers).where(eq(spendLedgers.scope, scope)))[0];
 
 /** Counts Anthropic calls and answers each with a valid tool call that used `usage`. */
-function mockAnthropic(usage: unknown = { input_tokens: 1000, output_tokens: 200 }, input?: unknown) {
+function mockAnthropic(usage: AnthropicUsage | null = { input_tokens: 1000, output_tokens: 200 }, input?: unknown) {
   const calls: string[] = [];
   vi.spyOn(globalThis, "fetch").mockImplementation(async (_url, init) => {
-    const name = (JSON.parse(init?.body as string) as { tools: { name: string }[] }).tools[0].name;
+    const req = JSON.parse(init?.body as string) as { stream?: boolean; tools: { name: string }[] };
+    const name = req.tools[0].name;
     calls.push(name);
     const take = { stance: "supports", takeMarkdown: "t", oneLineSummary: "t", confidence: 0.5, keyClaims: [] };
     const verdict = { stance: "yes", confidence: 0.5, takeMarkdown: "v", dissents: [], evidenceQuality: "thin" };
-    const content = [{ type: "tool_use", name, input: input ?? (name === "emit_verdict" ? verdict : take) }];
+    const payload = input ?? (name === "emit_verdict" ? verdict : take);
+    if (req.stream) {
+      return anthropicSseToolResponse(name, payload, { usage });
+    }
+    const content = [{ type: "tool_use", name, input: payload }];
     return Response.json({ content, usage });
   });
   return calls;
@@ -228,6 +234,145 @@ describe("POST /api/council under the spend guard", () => {
       expect((await ledger("all")).reservedMicroUsd).toBe(0);
     }, 5000);
     expect((await ledger("all")).spentMicroUsd).toBe(calls.length * 6000);
+  });
+
+  it("books identical micro-USD for streaming SSE replies as for non-streaming replies", async () => {
+    const enc = new TextEncoder();
+    const sse = (event: string, data: unknown) => enc.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+    const calls: string[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (_url, init) => {
+      const name = (JSON.parse(init?.body as string) as { tools: { name: string }[] }).tools[0].name;
+      calls.push(name);
+      if (name === "emit_wizard_take") {
+        const json = JSON.stringify({ stance: "supports", takeMarkdown: "streamed take", oneLineSummary: "t", confidence: 0.5, keyClaims: [] });
+        const stream = new ReadableStream<Uint8Array>({
+          start(c) {
+            c.enqueue(sse("message_start", { type: "message_start", message: { usage: { input_tokens: 1000, output_tokens: 1, cache_read_input_tokens: 100 } } }));
+            c.enqueue(sse("content_block_start", { type: "content_block_start", index: 0, content_block: { type: "tool_use", id: "t1", name, input: {} } }));
+            for (let i = 0; i < json.length; i += 8) {
+              c.enqueue(sse("content_block_delta", { type: "content_block_delta", index: 0, delta: { type: "input_json_delta", partial_json: json.slice(i, i + 8) } }));
+            }
+            c.enqueue(sse("content_block_stop", { type: "content_block_stop", index: 0 }));
+            c.enqueue(sse("message_delta", { type: "message_delta", delta: { stop_reason: "tool_use" }, usage: { output_tokens: 200 } }));
+            c.enqueue(sse("message_stop", { type: "message_stop" }));
+            c.close();
+          },
+        });
+        return new Response(stream, { status: 200, headers: { "content-type": "text/event-stream" } });
+      }
+      const verdict = { stance: "yes", confidence: 0.5, takeMarkdown: "v", dissents: [], evidenceQuality: "thin" };
+      return Response.json({
+        content: [{ type: "tool_use", name, input: verdict }],
+        usage: { input_tokens: 1000, output_tokens: 200, cache_read_input_tokens: 100 },
+      });
+    });
+
+    await (await ask({ wizardIds: ["grumbel", "pib"] })).text();
+    expect(calls).toEqual(["emit_wizard_take", "emit_wizard_take", "emit_verdict"]);
+    // 1000*3 + 200*15 + 100*0.3 = 6030 per call × 3 calls = 18090
+    const expectedCost = 3 * (1000 * 3 + 200 * 15 + 30);
+    expect(await ledger("all")).toMatchObject({ councils: 1, spentMicroUsd: expectedCost, reservedMicroUsd: 0 });
+    expect((await db.select().from(councils))[0]).toMatchObject({ costMicroUsd: expectedCost });
+  });
+
+  it("charges worst-case once and makes NO retry when a wizard stream breaks mid-flight", async () => {
+    const enc = new TextEncoder();
+    const sse = (event: string, data: unknown) => enc.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+    const calls: string[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (_url, init) => {
+      const name = (JSON.parse(init?.body as string) as { tools: { name: string }[] }).tools[0].name;
+      calls.push(name);
+      if (name === "emit_wizard_take" && calls.length === 1) {
+        // Broken stream: sends partial delta then EOF without message_delta/message_stop.
+        const stream = new ReadableStream<Uint8Array>({
+          start(c) {
+            c.enqueue(sse("message_start", { type: "message_start", message: { usage: { input_tokens: 1000, output_tokens: 1 } } }));
+            c.enqueue(sse("content_block_start", { type: "content_block_start", index: 0, content_block: { type: "tool_use", id: "t1", name, input: {} } }));
+            c.enqueue(sse("content_block_delta", { type: "content_block_delta", index: 0, delta: { type: "input_json_delta", partial_json: '{"takeMarkdown":"cut off' } }));
+            c.close();
+          },
+        });
+        return new Response(stream, { status: 200, headers: { "content-type": "text/event-stream" } });
+      }
+      const payload =
+        name === "emit_verdict"
+          ? { stance: "yes", confidence: 0.5, takeMarkdown: "v", dissents: [], evidenceQuality: "thin" }
+          : { stance: "supports", takeMarkdown: "ok", oneLineSummary: "ok", confidence: 0.5, keyClaims: [] };
+      const req = JSON.parse(init?.body as string) as { stream?: boolean };
+      if (req.stream) {
+        return anthropicSseToolResponse(name, payload, { usage: { input_tokens: 1000, output_tokens: 200 } });
+      }
+      return Response.json({ content: [{ type: "tool_use", name, input: payload }], usage: { input_tokens: 1000, output_tokens: 200 } });
+    });
+
+    await (await ask({ wizardIds: ["grumbel", "pib"] })).text();
+    // Exactly 1 call for grumbel (no retry!), 1 for pib, 1 for verdict.
+    expect(calls).toEqual(["emit_wizard_take", "emit_wizard_take", "emit_verdict"]);
+    // Broken stream = 30,000 worst-case; pib + verdict = 2 * 6,000 = 12,000.
+    expect(await ledger("all")).toMatchObject({ spentMicroUsd: 30_000 + 12_000, reservedMicroUsd: 0 });
+  });
+
+  it("books real tokens for the active wizard and stops further calls when a visitor leaves mid-stream", async () => {
+    const enc = new TextEncoder();
+    const sse = (event: string, data: unknown) => enc.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+    const calls: string[] = [];
+    let releaseRest!: () => void;
+    const restReady = new Promise<void>((r) => { releaseRest = r; });
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (_url, init) => {
+      const name = (JSON.parse(init?.body as string) as { tools: { name: string }[] }).tools[0].name;
+      calls.push(name);
+      const take = { stance: "supports", takeMarkdown: "First wizard speaking live.", oneLineSummary: "live", confidence: 0.6, keyClaims: ["a"] };
+      const json = JSON.stringify(take);
+      const mid = json.indexOf("speaking");
+      const stream = new ReadableStream<Uint8Array>({
+        async start(c) {
+          c.enqueue(sse("message_start", { type: "message_start", message: { usage: { input_tokens: 800, output_tokens: 1 } } }));
+          c.enqueue(sse("content_block_start", { type: "content_block_start", index: 0, content_block: { type: "tool_use", id: "t1", name, input: {} } }));
+          c.enqueue(sse("content_block_delta", { type: "content_block_delta", index: 0, delta: { type: "input_json_delta", partial_json: json.slice(0, mid) } }));
+          await restReady;
+          c.enqueue(sse("content_block_delta", { type: "content_block_delta", index: 0, delta: { type: "input_json_delta", partial_json: json.slice(mid) } }));
+          c.enqueue(sse("content_block_stop", { type: "content_block_stop", index: 0 }));
+          c.enqueue(sse("message_delta", { type: "message_delta", delta: { stop_reason: "tool_use" }, usage: { output_tokens: 150 } }));
+          c.enqueue(sse("message_stop", { type: "message_stop" }));
+          c.close();
+        },
+      });
+      return new Response(stream, { status: 200, headers: { "content-type": "text/event-stream" } });
+    });
+
+    const bgTasks: Promise<unknown>[] = [];
+    const ctx = {
+      waitUntil(p: Promise<unknown>) { bgTasks.push(p); },
+      passThroughOnException() {},
+      props: {},
+    } as unknown as ExecutionContext;
+    const res = await worker.fetch(
+      new Request(URL_COUNCIL, {
+        method: "POST",
+        headers: { "content-type": "application/json", "cf-connecting-ip": IP },
+        body: JSON.stringify({ question: "why?", cfTurnstileToken: "tok", wizardIds: ["grumbel", "vexil", "pib"] }),
+      }),
+      env as Env,
+      ctx,
+    );
+    const reader = res.body!.getReader();
+    const decoder = new TextDecoder();
+    let seen = "";
+    // Read until the first wizard_delta arrives, then leave mid-stream.
+    while (!seen.includes("event: wizard_delta")) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      seen += decoder.decode(value, { stream: true });
+    }
+    await reader.cancel();
+    releaseRest();
+    await Promise.all(bgTasks);
+
+    // Only wizard 1 was called; its REAL tokens (800*3 + 150*15 = 4650) were booked.
+    expect(calls).toEqual(["emit_wizard_take"]);
+    expect(await ledger("all")).toMatchObject({ spentMicroUsd: 800 * 3 + 150 * 15, reservedMicroUsd: 0 });
+    expect((await db.select().from(councils))[0].status).toBe("error");
   });
 });
 
