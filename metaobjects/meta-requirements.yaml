@@ -357,11 +357,11 @@ metadata:
               title: "The visitor leaves"
               level: 4
               status: live
-              statement: "When the visitor closes the page, the site stops paying for further answers"
-              counterexample: "A council that is paid for to the end with nobody reading"
-              description: "The answer being written at that moment is still paid for."
-              implementedBy: ["wizardsofodd::Council"]
-              notes: "No test proves that the remaining answers are skipped. test/spend-guard.test.ts 'stops paying once the visitor has gone' checks only that the council ends, holds no money back and is charged for the calls it made. The stop itself is in src/index.ts."
+              statement: "When the visitor leaves mid-council, the council keeps running within its detached time limit under the same spending caps so the saved link has a verdict, or stops cleanly with its kept answers, settled cost and released reservation"
+              counterexample: "A visitor whose phone locks after the first wizard and finds no verdict at the saved link, or a detached council left running, holding a reservation, or bypassing limits"
+              description: "Once disconnected, the Worker runs under a single detached deadline safely before Cloudflare's 30-second waitUntil limit: while enough time remains for another wizard and the verdict the next wizard speaks, otherwise the Clerk writes the verdict from the answers already given (or uses the existing nobody-answered ending if none exist). Any call still running at the deadline is aborted, billed at worst case, and the council closes as interrupted with its reservation released."
+              implementedBy: ["wizardsofodd::Council", "wizardsofodd::SpendLedger"]
+              notes: "Proven by test/spend-guard.test.ts detached-council tests ('finishes the council, saves the verdict, and settles full cost when a visitor leaves mid-stream', 'hands kept answers to the Clerk when too little detached time remains for another wizard and the verdict', 'uses the nobody-answered ending without calling the Clerk when no wizard answered and detached time runs short', 'aborts a hanging model call at the detached deadline, keeps finished answers, books worst-case cost, and releases the reservation', 'still enforces mid-council limits after the visitor leaves') and test/council-endpoint.test.ts."
     - requirement.functional:
         name: BotCheck
         description: "The check each question has to pass, and what happens to an address that keeps failing it."

@@ -1,6 +1,7 @@
 import type { SystemBlock } from "../llm/anthropic";
 import type { SearchResult } from "../llm/web-search";
 import type { CouncilBudget } from "../spend/meter";
+import { DETACHED_WIZARD_MIN_REMAINING_MS } from "../config/council-limits";
 import { GUILD } from "../personas/generated/guild";
 import type { Wizard } from "../db/generated/Wizard";
 import { EvidenceGradeEnum, GuildVerdictEnum } from "../db/generated/enums";
@@ -27,6 +28,20 @@ export type CouncilEvent = CouncilFrameOf<"wizard" | "wizard_delta" | "error" | 
 /** Optional per-question search. Should never throw — return [] on failure. */
 export type SearchFn = (query: string) => Promise<SearchResult[]>;
 
+/**
+ * Optional deadline policy active only after the visitor disconnects.
+ * While the visitor stays connected, `deadlineAt()` returns `null` and nothing
+ * changes from normal execution.
+ */
+export interface DetachedDeadline {
+  /** Epoch-ms end time counted from when the visitor left, or `null` while still connected. */
+  deadlineAt(): number | null;
+  /** Aborted when `deadlineAt()` is reached so any in-flight call stops before the runtime kills the Worker. */
+  signal: AbortSignal;
+  /** Minimum remaining ms before `deadlineAt()` required to start another wizard; defaults to DETACHED_WIZARD_MIN_REMAINING_MS. */
+  minRemainingForWizardMs?: number;
+}
+
 export interface ConveneParams {
   question: string;
   /** Anthropic API key forwarded to the generated toolcall wrappers. */
@@ -44,6 +59,8 @@ export interface ConveneParams {
   search?: SearchFn;
   /** When provided, is asked before every LLM call and told what each one cost. */
   budget?: CouncilBudget;
+  /** Optional detached-run deadline active once the visitor has disconnected. */
+  detached?: DetachedDeadline;
   /** Test seam — forwarded to the LLM client. */
   fetchImpl?: typeof fetch;
   /** Test seam — per-chunk idle timeout forwarded to streaming wizard calls. */
@@ -51,8 +68,20 @@ export interface ConveneParams {
 }
 
 export async function* convene(params: ConveneParams): AsyncGenerator<CouncilEvent> {
-  const { question, search, apiKey, fetchImpl, budget, chunkTimeoutMs } = params;
+  const { question, search, apiKey, fetchImpl, budget, chunkTimeoutMs, detached } = params;
   const onUsage = budget && budget.onUsage.bind(budget);
+  const signal = detached?.signal;
+  const minForWizardMs = detached?.minRemainingForWizardMs ?? DETACHED_WIZARD_MIN_REMAINING_MS;
+  const remainingDetachedMs = (): number | null => {
+    if (!detached) return null;
+    if (detached.signal.aborted) return 0;
+    const end = detached.deadlineAt();
+    return end === null ? null : end - Date.now();
+  };
+  const isDetachedExpired = (): boolean => {
+    const rem = remainingDetachedMs();
+    return rem !== null && rem <= 0;
+  };
   let outOfBudget = false;
   const wizards = params.wizards ?? GUILD;
   const prior: PriorTurn[] = [];
@@ -74,13 +103,32 @@ export async function* convene(params: ConveneParams): AsyncGenerator<CouncilEve
     : null;
 
   for (const wizard of wizards) {
+    const remBeforeWizard = remainingDetachedMs();
+    if (remBeforeWizard !== null) {
+      if (remBeforeWizard <= 0) return;
+      if (remBeforeWizard < minForWizardMs) break;
+    }
     if (budget && !(await budget.mayCall("wizard"))) {
       outOfBudget = true;
       break;
     }
+    const remAfterBudget = remainingDetachedMs();
+    if (remAfterBudget !== null) {
+      if (remAfterBudget <= 0) return;
+      if (remAfterBudget < minForWizardMs) break;
+    }
     const name = fullName(wizard);
-    const wizardSources: readonly SearchResult[] =
-      wizard.usesSearch && searchPromise ? await searchPromise : (settledSources ?? []);
+    let wizardSources: readonly SearchResult[];
+    if (wizard.usesSearch && searchPromise) {
+      wizardSources = await raceAbort(searchPromise, signal, []);
+      const remAfterSearch = remainingDetachedMs();
+      if (remAfterSearch !== null) {
+        if (remAfterSearch <= 0) return;
+        if (remAfterSearch < minForWizardMs) break;
+      }
+    } else {
+      wizardSources = settledSources ?? [];
+    }
     try {
       // Wrap the per-wizard system prompt as a cache_control: ephemeral block.
       // Anthropic caches by exact byte-equal content with a 5-min TTL; Claude 5.6
@@ -95,6 +143,7 @@ export async function* convene(params: ConveneParams): AsyncGenerator<CouncilEve
         apiKey,
         fetchImpl,
         onUsage,
+        ...(signal ? { signal } : {}),
         ...(chunkTimeoutMs !== undefined ? { chunkTimeoutMs } : {}),
         system: wizardSystem,
         messages: buildWizardMessages(question, prior, wizardSources),
@@ -119,6 +168,9 @@ export async function* convene(params: ConveneParams): AsyncGenerator<CouncilEve
       prior.push({ persona: wizard, take: cleanTake });
       yield { event: COUNCIL_EVENTS.wizard, data: { wizardId: wizard.id, wizardName: name, take: cleanTake } };
     } catch {
+      // If our detached deadline stopped this call, end the council immediately
+      // without emitting an error turn or verdict; its worst-case cost is booked.
+      if (isDetachedExpired()) return;
       yield {
         event: COUNCIL_EVENTS.error,
         data: { wizardId: wizard.id, wizardName: name, reason: `${wizard.name} is lost in thought and does not answer.` },
@@ -126,8 +178,12 @@ export async function* convene(params: ConveneParams): AsyncGenerator<CouncilEve
     }
   }
 
+  // Detached deadline already reached: close as interrupted with kept answers.
+  if (isDetachedExpired()) return;
+
   // A limit was reached, or the site was closed, mid-council: end it cleanly, without paying for a verdict.
   if (outOfBudget || (prior.length > 0 && budget && !(await budget.mayCall("verdict")))) {
+    if (isDetachedExpired()) return;
     yield {
       event: COUNCIL_EVENTS.verdict,
       data: { verdict: unanswerableVerdict(
@@ -136,6 +192,8 @@ export async function* convene(params: ConveneParams): AsyncGenerator<CouncilEve
     };
     return;
   }
+
+  if (isDetachedExpired()) return;
 
   // No wizard produced a take (e.g. the only selected wizard failed, or all of
   // them did). There is nothing for the Clerk to synthesize — calling it would
@@ -154,9 +212,19 @@ export async function* convene(params: ConveneParams): AsyncGenerator<CouncilEve
   const vSys = buildVerdictSystem(wizards);
   const vMsgs = buildVerdictMessages(question, prior);
   try {
-    const verdict = await callEmitVerdict({ apiKey, fetchImpl, onUsage, system: vSys, messages: vMsgs });
+    const verdict = await callEmitVerdict({
+      apiKey,
+      fetchImpl,
+      onUsage,
+      ...(signal ? { signal } : {}),
+      system: vSys,
+      messages: vMsgs,
+    });
     yield { event: COUNCIL_EVENTS.verdict, data: { verdict } };
   } catch {
+    // If our detached deadline stopped the verdict call, end cleanly as
+    // interrupted without fabricating a verdict; its worst-case cost is booked.
+    if (isDetachedExpired()) return;
     // A malformed verdict is absorbed by emitVerdict's canned fallback inside
     // the wrapper, so anything reaching here is a transport/API failure (rate
     // limit, overload). Surface that honestly instead of crashing the SSE
@@ -169,6 +237,25 @@ export async function* convene(params: ConveneParams): AsyncGenerator<CouncilEve
       ) },
     };
   }
+}
+
+function raceAbort<T>(promise: Promise<T>, signal: AbortSignal | undefined, fallback: T): Promise<T> {
+  if (!signal) return promise;
+  if (signal.aborted) return Promise.resolve(fallback);
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => resolve(fallback);
+    signal.addEventListener("abort", onAbort, { once: true });
+    promise.then(
+      (value) => {
+        signal.removeEventListener("abort", onAbort);
+        resolve(value);
+      },
+      (err) => {
+        signal.removeEventListener("abort", onAbort);
+        reject(err);
+      },
+    );
+  });
 }
 
 function canonicalUrl(raw: string): string | null {

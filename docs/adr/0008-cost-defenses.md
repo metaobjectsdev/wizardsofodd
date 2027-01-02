@@ -164,8 +164,13 @@ and documentation. Each limit is now declared once:
   the Worker and the SPA from the generated schema.
 - Only `KILL_SWITCH` stays in `wrangler.jsonc`, so the emergency stop continues to work
   even when D1 cannot be read.
-- Technical timeouts (Anthropic stream idle, Anthropic whole-call, Turnstile verify) stay
-  in `src/config/council-limits.ts`.
+- Technical timeouts (Anthropic stream idle, Anthropic whole-call, Turnstile verify,
+  and the detached-council budget and wizard-start margin for disconnected visitors)
+  stay in `src/config/council-limits.ts`. A visitor who disconnects mid-council keeps
+  running inside `waitUntil` under the same `budget.mayCall` checks and counters,
+  stopping safely before Cloudflare's 30-second `waitUntil` ceiling so every billed
+  call (including an aborted one at worst-case reserve) settles and its remaining
+  reservation is released.
 
 ## Amendment (2027-01-02): Claude 5.6 models, active caching, and per-model reserves
 

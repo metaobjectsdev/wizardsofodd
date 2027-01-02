@@ -22,6 +22,7 @@ export interface ToolcallParams {
   messages: AnthropicMessage[];
   fetchImpl?: typeof fetch;
   onUsage?: UsageHook;
+  signal?: AbortSignal;
 }
 
 /**
@@ -39,10 +40,11 @@ function withReminder(system: string | SystemBlock[], reminder: string): string 
  * Strip undefined optional keys so exactOptionalPropertyTypes-style strictness
  * in completeStructured does not see an explicit `undefined` and complain.
  */
-function pickOptional(p: ToolcallParams): Pick<ToolcallParams, "fetchImpl" | "onUsage"> {
-  const o: Pick<ToolcallParams, "fetchImpl" | "onUsage"> = {};
+function pickOptional(p: ToolcallParams): Pick<ToolcallParams, "fetchImpl" | "onUsage" | "signal"> {
+  const o: Pick<ToolcallParams, "fetchImpl" | "onUsage" | "signal"> = {};
   if (p.fetchImpl !== undefined) o.fetchImpl = p.fetchImpl;
   if (p.onUsage !== undefined) o.onUsage = p.onUsage;
+  if (p.signal !== undefined) o.signal = p.signal;
   return o;
 }
 
@@ -53,8 +55,8 @@ export interface StreamToolcallParams<T> extends ToolcallParams {
 
 function pickStreamOptional<T>(
   p: StreamToolcallParams<T>,
-): Pick<StreamToolcallParams<T>, "fetchImpl" | "onUsage" | "chunkTimeoutMs"> {
-  const o: Pick<StreamToolcallParams<T>, "fetchImpl" | "onUsage" | "chunkTimeoutMs"> = pickOptional(p);
+): Pick<StreamToolcallParams<T>, "fetchImpl" | "onUsage" | "signal" | "chunkTimeoutMs"> {
+  const o: Pick<StreamToolcallParams<T>, "fetchImpl" | "onUsage" | "signal" | "chunkTimeoutMs"> = pickOptional(p);
   if (p.chunkTimeoutMs !== undefined) o.chunkTimeoutMs = p.chunkTimeoutMs;
   return o;
 }
